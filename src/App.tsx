@@ -2,14 +2,21 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Brand, Icon, type IconName } from './Icon';
 import { UserEditor } from './UserEditor';
 import { SignIn } from './SignIn';
+import { SuperAdminCompanyDetail, SuperAdminCompanyList } from './SuperAdminCompanies';
+import { type DemoOverride } from './companies';
 import { restoreSession, signOut, type Session } from './demoAuth';
-import { assignableRoles, company, companyUsers, teams, type User, type UserFields } from './users';
+import { assignableRoles, company, companyUsers, teams, type Role, type User, type UserFields } from './users';
 
 const pages = [
   { path: '/admin', icon: 'home', label: 'Genel Bakış' },
   { path: '/admin/users', icon: 'users', label: 'Kullanıcılar' },
   { path: '/admin/teams', icon: 'team', label: 'Takımlar' },
 ] as const;
+
+const superAdminPages = [
+  { path: '/super-admin/companies', icon: 'building', label: 'Şirketler' },
+] as const;
+
 const dates = new Intl.DateTimeFormat('tr-TR', { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' });
 const delay = (ms: number) => ({ '--delay': `${ms}ms` }) as CSSProperties;
 const userUrl = (params: Record<string, string> = {}) => {
@@ -170,6 +177,7 @@ function Toolbar({ waiting, session, onSignOut }: { waiting: number; session: Se
   const [seen, setSeen] = useState(false);
   const area = useRef<HTMLDivElement>(null);
   const admin = session.role === 'Company Admin';
+  const scopeLabel = session.role === 'Super Admin' ? 'Platform' : company.name;
   useEffect(() => {
     function close() { setOpen(null); }
     function outside(event: PointerEvent) {
@@ -204,7 +212,7 @@ function Toolbar({ waiting, session, onSignOut }: { waiting: number; session: Se
       <p>{waiting ? `${waiting} kullanıcı takım ataması bekliyor.` : 'Bekleyen takım ataması yok.'}</p>
       {waiting ? <a className="secondary" href={userUrl({ team: 'unassigned' })} onClick={() => setOpen(null)}>Kullanıcıları görüntüle</a> : null}
     </div> : null}
-    {open === 'profile' ? <div className="popover"><h2>{session.name}</h2><p>{session.role} · {company.name}<br />{session.email}</p>
+    {open === 'profile' ? <div className="popover"><h2>{session.name}</h2><p>{session.role} · {scopeLabel}<br />{session.email}</p>
       <button type="button" className="secondary" onClick={onSignOut}>Çıkış yap</button>
     </div> : null}
   </div>;
@@ -232,19 +240,28 @@ function OperatorPage({ user, session }: { user: User | undefined; session: Sess
   </>;
 }
 
-const roleHome = {
+const roleHome: Record<Role, string> = {
+  'Super Admin': '/super-admin/companies',
   'Company Admin': '/admin',
   HR: '/hr',
   Operator: '/operator',
 };
 
+function parseDemoOverride(params: URLSearchParams): DemoOverride {
+  const value = params.get('state');
+  if (value === 'empty' || value === 'error') return value;
+  return null;
+}
+
 function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => void }) {
   const [hash, setHash] = useState(() => location.hash);
-  const [users, setUsers] = useState(() => companyUsers.list(session.companyId));
+  const [users, setUsers] = useState(() => (session.companyId ? companyUsers.list(session.companyId) : []));
   const [editor, setEditor] = useState<User | 'new' | null>(null);
   const [notice, setNotice] = useState('');
   const home = roleHome[session.role];
   const admin = session.role === 'Company Admin';
+  const superAdmin = session.role === 'Super Admin';
+
   useEffect(() => {
     function change() {
       setHash(location.hash);
@@ -254,15 +271,47 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
     window.addEventListener('hashchange', change);
     return () => window.removeEventListener('hashchange', change);
   }, []);
+
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(''), 3800);
     return () => window.clearTimeout(timer);
   }, [notice]);
+
   const [rawPath, query] = hash.slice(1).split('?');
   const path = !rawPath || rawPath === '/login' ? home : rawPath;
-  const allowedPages = admin ? pages : [{ path: home, icon: 'home', label: session.role === 'HR' ? 'Takımlar' : 'Hesabım' }] as const;
-  const allowed = allowedPages.some(page => page.path === path);
+  const searchParams = new URLSearchParams(query);
+  const isSuperAdminRoute =
+    path === '/super-admin' ||
+    path === '/super-admin/companies' ||
+    path.startsWith('/super-admin/companies/');
+
+  useEffect(() => {
+    if (isSuperAdminRoute && !superAdmin) {
+      location.replace('#' + home);
+      setHash('#' + home);
+      setNotice('Bu sayfa yalnızca Super Admin kullanıcılarına açıktır.');
+    } else if (superAdmin && path === '/super-admin') {
+      location.replace('#/super-admin/companies');
+      setHash('#/super-admin/companies');
+    }
+  }, [isSuperAdminRoute, superAdmin, home, path]);
+
+  const allowedPages = superAdmin
+    ? superAdminPages
+    : admin
+      ? pages
+      : ([{ path: home, icon: 'home', label: session.role === 'HR' ? 'Takımlar' : 'Hesabım' }] as const);
+
+  const superAdminCompanyId =
+    superAdmin && path.startsWith('/super-admin/companies/')
+      ? decodeURIComponent(path.slice('/super-admin/companies/'.length))
+      : null;
+
+  const allowed =
+    allowedPages.some(page => page.path === path) ||
+    Boolean(superAdmin && (path === '/super-admin' || superAdminCompanyId));
+
   const viewProps: UserViewProps = { users, onNew: () => setEditor('new'), onEdit: setEditor };
   function save(fields: UserFields, id?: string) {
     if (!admin) return;
@@ -271,11 +320,32 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
     setEditor(null);
     setNotice(persisted ? (id ? 'Kullanıcı güncellendi.' : 'Yeni kullanıcı eklendi.') : 'Değişiklik yalnızca bu oturumda saklanıyor.');
   }
+
   let content;
-  if (!allowed) content = <AccessDenied home={home} />;
-  else if (path === '/operator') content = <OperatorPage user={users.find(user => user.id === session.id)} session={session} />;
+  if (isSuperAdminRoute && !superAdmin) content = <AccessDenied home={home} />;
+  else if (!allowed) content = <AccessDenied home={home} />;
+  else if (superAdmin && superAdminCompanyId) {
+    content = (
+      <SuperAdminCompanyDetail
+        companyId={superAdminCompanyId}
+        initialOverride={parseDemoOverride(searchParams)}
+        onClearOverride={() => {
+          location.replace(`#/super-admin/companies/${encodeURIComponent(superAdminCompanyId)}`);
+        }}
+      />
+    );
+  } else if (superAdmin) {
+    content = (
+      <SuperAdminCompanyList
+        initialOverride={parseDemoOverride(searchParams)}
+        onClearOverride={() => {
+          location.replace('#/super-admin/companies');
+        }}
+      />
+    );
+  } else if (path === '/operator') content = <OperatorPage user={users.find(user => user.id === session.id)} session={session} />;
   else if (path === '/hr') content = <TeamPage users={users} />;
-  else if (path === '/admin/users') content = <Directory key={hash} params={new URLSearchParams(query)} {...viewProps} />;
+  else if (path === '/admin/users') content = <Directory key={hash} params={searchParams} {...viewProps} />;
   else if (path === '/admin/teams') content = <TeamPage users={users} membershipLinks />;
   else content = <Overview {...viewProps} />;
 
@@ -283,7 +353,17 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
     <aside className="sidebar">
       <Brand />
       <nav aria-label="Çalışma alanı menüsü">
-        {allowedPages.map(page => <a key={page.path} href={'#' + page.path} aria-current={path === page.path ? 'page' : undefined}><Icon name={page.icon} />{page.label}</a>)}
+        {allowedPages.map(page => {
+          const isCurrent =
+            path === page.path ||
+            (page.path === '/super-admin/companies' && isSuperAdminRoute);
+          return (
+            <a key={page.path} href={'#' + page.path} aria-current={isCurrent ? 'page' : undefined}>
+              <Icon name={page.icon} />
+              {page.label}
+            </a>
+          );
+        })}
       </nav>
     </aside>
     <main className="workspace">

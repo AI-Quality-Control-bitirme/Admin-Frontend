@@ -9,7 +9,11 @@ const icons = {
   down:'<path d="m5 9 7 7 7-7"/>',
   plus:'<path d="M12 4v16M4 12h16"/>',
   dots:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
-  close:'<path d="m6 6 12 12M18 6 6 18"/>'
+  close:'<path d="m6 6 12 12M18 6 6 18"/>',
+  building:'<path d="M3 21h18M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16M9 7h2m2 0h2M9 11h2m2 0h2M9 15h2m2 0h2"/>',
+  arrowLeft:'<path d="m15 18-6-6 6-6"/><path d="M9 12h11"/>',
+  refresh:'<path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/>',
+  alert:'<circle cx="12" cy="12" r="9.5"/><path d="M12 8v5"/><circle cx="12" cy="16.5" r=".7" fill="currentColor"/>'
 };
 
 export type IconName = keyof typeof icons;
