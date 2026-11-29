@@ -97,7 +97,7 @@ function Overview({ users, onNew, onEdit }: UserViewProps) {
   const activeUsers = users.filter(user => user.active);
   const assigned = activeUsers.filter(user => user.team);
   return <>
-    <Heading title="Yönetici Paneli" description="Rezona otel çağrı kalitesi uygulamasını yönetin." />
+    <Heading title="Yönetici Paneli" description="Çağrı kalitesi uygulamasını yönetin." />
     <section className="metrics" aria-label="Kullanıcı ve takım özeti">
       <Metric icon="users" label="Aktif kullanıcı" value={activeUsers.length} target={userUrl({ state: 'active' })} index={0} />
       <Metric icon="team" label="Takım" value={teams.length} target="#/admin/teams" index={1} />

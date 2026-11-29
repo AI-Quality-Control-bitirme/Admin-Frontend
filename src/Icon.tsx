@@ -25,6 +25,6 @@ export function Icon({ name }: { name: IconName }) {
 export function Brand() {
   return <div className="brand">
     <svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="blue-mark"><stop stopColor="#6b9aff"/><stop offset="100%" stopColor="#2757ff"/></linearGradient></defs><path fill="url(#blue-mark)" d="M26 4h5c10 0 14 5 13 12-.7 6-5.6 11-12 13l9 15h-9L20 29z"/><path fill="#fff" d="M16 4h14l-8 27c-.9 3-2.4 5.2-5.1 6.6L3 44 13 8c.6-2.4 1.6-4 3-4z"/><path fill="#b8ccff" d="m22 31 8-27-9 35-4-1.4c2.7-1.4 4.2-3.6 5-6.6z"/></svg>
-    <div><strong>Rezona</strong><small>Otel Çağrı Kalitesi</small></div>
+    <div><strong>Admin Service</strong><small>Çağrı Kalitesi</small></div>
   </div>;
 }

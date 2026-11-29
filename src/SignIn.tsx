@@ -49,7 +49,7 @@ export function SignIn({ onSuccess }: { onSuccess: (session: Session) => void })
     <div className="login-brand"><Brand /></div>
     <section className="panel login-panel reveal" aria-labelledby="login-title">
       <div className="login-intro">
-        <h1 id="login-title">{registering ? 'Şirketini kaydet' : 'Rezona’ya giriş yap'}</h1>
+        <h1 id="login-title">{registering ? 'Şirketini kaydet' : 'Admin Service’e giriş yap'}</h1>
         <p>{registering
           ? 'Şirketini ve ilk Company Admin hesabını tek adımda oluştur.'
           : 'E-posta ve parolanla çalışma alanına eriş.'}</p>

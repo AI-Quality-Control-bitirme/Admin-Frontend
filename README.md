@@ -1,4 +1,4 @@
-# Rezona Yönetici Paneli
+# Admin Service Yönetici Paneli
 
 React, TypeScript ve Vite ile hazırlanmış şirket yönetimi frontend’i. Şirket kaydı ve oturum açma akışları Admin Backend’e bağlanır.
 
