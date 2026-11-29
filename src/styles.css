@@ -213,6 +213,15 @@ dialog,.popover{
 .login-panel .secondary{color:#edf2ff}
 .login-panel .message{color:#ffb4be}
 .login-panel button:disabled{opacity:.68}
+.metric-label{color:#d9e3f5}
+.team-line:hover .team-name{color:#c4d5ff}
+.metric-static:hover{
+  background:rgba(13,21,39,.8);
+  border-color:rgba(149,184,255,.32);
+  box-shadow:0 18px 48px rgba(0,0,0,.28);
+}
+.state-error .state-icon{background:rgba(255,103,123,.14);color:#ffb4be;border-color:rgba(255,180,190,.15)}
+.state-error p,.message{color:#ffc3cb}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
   .metric,.panel,.company-card,.sidebar,.login-panel,.popover,dialog{background:rgba(10,16,30,.94)}
 }
