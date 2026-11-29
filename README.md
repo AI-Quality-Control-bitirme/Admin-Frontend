@@ -1,6 +1,6 @@
 # Rezona Yönetici Paneli
 
-React, TypeScript ve Vite ile hazırlanmış, tek demo şirketi üzerinden çalışan şirket yönetimi frontend’i.
+React, TypeScript ve Vite ile hazırlanmış şirket yönetimi frontend’i. Şirket kaydı ve oturum açma akışları Admin Backend’e bağlanır.
 
 ## Çalıştırma
 
@@ -11,11 +11,13 @@ npm ci
 npm run dev
 ```
 
+`.env.example` dosyasını `.env` olarak kopyalayın ve `VITE_API_BASE_URL` değerinin çalışan Admin Backend adresini gösterdiğini doğrulayın. Varsayılan yerel adres `http://localhost:8001`'dir.
+
 Vite’ın terminalde yazdığı yerel adresi açın. Üretim çıktısı için `npm run build`, üretilen çıktıyı yerelde açmak için `npm run preview` kullanın.
 
-## Demo oturumları
+## Oturumlar ve yönlendirme
 
-Giriş ekranındaki rol düğmeleri demo hesabının e-postasını ve parolasını forma yazar.
+`#/register` şirketi ve ilk Company Admin hesabını `POST /companies/register` üzerinden oluşturur, ardından hesabı otomatik olarak oturum açtırır. `#/login`, `POST /auth/login` üzerinden Super Admin, Company Admin, HR ve Operator hesaplarını doğrular. Bearer token ve kullanıcı oturumu sekme ömrü boyunca `sessionStorage` içinde tutulur.
 
 | Rol | Varsayılan ekran | Erişim |
 | --- | --- | --- |
@@ -24,4 +26,4 @@ Giriş ekranındaki rol düğmeleri demo hesabının e-postasını ve parolasın
 | HR | `#/hr` | Şirketin takım ve üye sayısı özeti |
 | Operator | `#/operator` | Kendi profil ve takım bilgileri |
 
-Demo hesap verisi `localStorage`, oturum kimliği `sessionStorage` üzerinden saklanır. `src/users.ts` yerel kullanıcı verisini, `src/companies.ts` Super Admin şirket listesi ve detay verisini (hazır olduğunda `VITE_API_BASE_URL` ile Admin Backend `/companies` uçlarına bağlanabilecek şekilde), `src/demoAuth.ts` demo oturumunu yönetir. Rol ve şirket filtreleri frontend davranışını gösterir; Super Admin rotasına diğer rollerin erişimi çalışma alanlarına yönlendirilir. Üretim ortamındaki kimlik doğrulama, API yetkileri ve şirket izolasyonu sunucuda uygulanır.
+Oturum açan kullanıcı doğrudan rolüne ait panele yönlendirilir. `src/auth.ts` kayıt, giriş ve oturum saklamayı; `src/companies.ts` Super Admin şirket listesi ve detay API çağrılarını yönetir. Rol ve şirket yetkileri frontend yönlendirmesine ek olarak Admin Backend tarafından da uygulanır.

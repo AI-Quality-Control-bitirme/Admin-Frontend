@@ -4,7 +4,7 @@ import { UserEditor } from './UserEditor';
 import { SignIn } from './SignIn';
 import { SuperAdminCompanyDetail, SuperAdminCompanyList } from './SuperAdminCompanies';
 import { type DemoOverride } from './companies';
-import { restoreSession, signOut, type Session } from './demoAuth';
+import { restoreSession, signOut, type Session } from './auth';
 import { assignableRoles, company, companyUsers, teams, type Role, type User, type UserFields } from './users';
 
 const pages = [
@@ -177,7 +177,7 @@ function Toolbar({ waiting, session, onSignOut }: { waiting: number; session: Se
   const [seen, setSeen] = useState(false);
   const area = useRef<HTMLDivElement>(null);
   const admin = session.role === 'Company Admin';
-  const scopeLabel = session.role === 'Super Admin' ? 'Platform' : company.name;
+  const scopeLabel = session.role === 'Super Admin' ? 'Platform' : (session.companyName || company.name);
   useEffect(() => {
     function close() { setOpen(null); }
     function outside(event: PointerEvent) {
@@ -234,7 +234,7 @@ function OperatorPage({ user, session }: { user: User | undefined; session: Sess
         <div><dt>E-posta</dt><dd>{session.email}</dd></div>
         <div><dt>Rol</dt><dd>{session.role}</dd></div>
         <div><dt>Takım</dt><dd>{user?.team || 'Atama bekliyor'}</dd></div>
-        <div><dt>Şirket</dt><dd>{company.name}</dd></div>
+        <div><dt>Şirket</dt><dd>{session.companyName || company.name}</dd></div>
       </dl>
     </section>
   </>;
@@ -279,7 +279,7 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
   }, [notice]);
 
   const [rawPath, query] = hash.slice(1).split('?');
-  const path = !rawPath || rawPath === '/login' ? home : rawPath;
+  const path = !rawPath || rawPath === '/login' || rawPath === '/register' ? home : rawPath;
   const searchParams = new URLSearchParams(query);
   const isSuperAdminRoute =
     path === '/super-admin' ||

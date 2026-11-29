@@ -42,6 +42,9 @@ dialog{color:var(--ink);border:1px solid #c7d7f0;background:#fff;border-radius:2
 .demo-options p{font-size:14px}
 .demo-roles{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
 .demo-roles .secondary{min-height:38px;font-size:13px;padding:7px 10px}
+.auth-switch{margin-top:24px;padding-top:20px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px}
+.auth-switch p{color:var(--muted);margin:0;line-height:1.4}
+.login-panel form button[type="submit"]{width:100%}.login-panel button:disabled{cursor:wait;opacity:.72;transform:none}
 .profile-panel{max-width:560px}
 .profile-panel dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:18px;margin-bottom:0}
 .profile-panel dt{font-size:13px;color:var(--muted);margin-bottom:5px}
@@ -76,3 +79,4 @@ dialog{color:var(--ink);border:1px solid #c7d7f0;background:#fff;border-radius:2
 .company-card-action{width:100%}
 @media(max-width:900px){.detail-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:720px){.company-table-desktop{display:none}.company-cards-mobile{display:grid;gap:11px}.back-bar{margin-top:10px}}
+@media(max-width:520px){.auth-switch{align-items:stretch;flex-direction:column}.auth-switch .secondary{width:100%}}
