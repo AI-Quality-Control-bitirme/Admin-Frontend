@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Brand } from './Icon';
 import { registerCompany, signIn, type Session } from './auth';
 
 export function SignIn({ onSuccess }: { onSuccess: (session: Session) => void }) {
@@ -46,9 +45,9 @@ export function SignIn({ onSuccess }: { onSuccess: (session: Session) => void })
     }
   }
   return <main className="login-shell">
-    <div className="login-brand"><Brand /></div>
     <section className="panel login-panel reveal" aria-labelledby="login-title">
       <div className="login-intro">
+        <p className="auth-eyebrow">Admin Service · Yönetim Platformu</p>
         <h1 id="login-title">{registering ? 'Şirketini kaydet' : 'Admin Service’e giriş yap'}</h1>
         <p>{registering
           ? 'Şirketini ve ilk Company Admin hesabını tek adımda oluştur.'

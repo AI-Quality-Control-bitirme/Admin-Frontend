@@ -27,3 +27,7 @@ Vite’ın terminalde yazdığı yerel adresi açın. Üretim çıktısı için 
 | Operator | `#/operator` | Kendi profil ve takım bilgileri |
 
 Oturum açan kullanıcı doğrudan rolüne ait panele yönlendirilir. `src/auth.ts` kayıt, giriş ve oturum saklamayı; `src/companies.ts` Super Admin şirket listesi ve detay API çağrılarını yönetir. Rol ve şirket yetkileri frontend yönlendirmesine ek olarak Admin Backend tarafından da uygulanır.
+
+## Görsel tema
+
+Giriş, şirket kaydı ve yönetim ekranları koyu cam görünümü ve duyarlı yerleşim kullanır. Arka plan fotoğrafı [Pexels'teki çağrı merkezi görselidir](https://www.pexels.com/photo/call-center-agent-working-8867267/) ve [Pexels License](https://www.pexels.com/license/) kapsamında kullanılır. Görsel yüklenemezse koyu renk katmanı arka planı okunaklı tutar.
