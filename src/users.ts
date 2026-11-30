@@ -3,7 +3,7 @@ export const teams = ['Rezervasyon', 'Satış', 'Misafir İlişkileri', 'Kalite'
 export const assignableRoles = ['HR', 'Operator'] as const;
 export type Team = (typeof teams)[number];
 export type AssignableRole = (typeof assignableRoles)[number];
-export type Role = AssignableRole | 'Company Admin';
+export type Role = AssignableRole | 'Company Admin' | 'Super Admin';
 export type UserFields = { name: string; email: string; role: AssignableRole; team: Team | ''; active: boolean };
 export type User = Omit<UserFields, 'role'> & { id: string; companyId: string; role: Role; date: string };
 
