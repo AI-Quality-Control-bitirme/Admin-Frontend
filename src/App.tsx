@@ -5,6 +5,9 @@ import { SignIn } from './SignIn';
 import { SuperAdminCompanyDetail, SuperAdminCompanyList } from './SuperAdminCompanies';
 import { type DemoOverride } from './companies';
 import { restoreSession, signOut, type Session } from './auth';
+import { CallUpload } from './CallUpload';
+import { CallStatusPage } from './CallStatus';
+import { forgetRecentCalls } from './calls';
 import { assignableRoles, company, companyUsers, teams, type Role, type User, type UserFields } from './users';
 
 const pages = [
@@ -16,6 +19,8 @@ const pages = [
 const superAdminPages = [
   { path: '/super-admin/companies', icon: 'building', label: 'Şirketler' },
 ] as const;
+
+const callUploadPage = { path: '/calls/new', icon: 'upload', label: 'Çağrı yükle' } as const;
 
 const dates = new Intl.DateTimeFormat('tr-TR', { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' });
 const delay = (ms: number) => ({ '--delay': `${ms}ms` }) as CSSProperties;
@@ -261,6 +266,7 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
   const home = roleHome[session.role];
   const admin = session.role === 'Company Admin';
   const superAdmin = session.role === 'Super Admin';
+  const canManageCalls = admin || session.role === 'HR';
 
   useEffect(() => {
     function change() {
@@ -297,20 +303,28 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
     }
   }, [isSuperAdminRoute, superAdmin, home, path]);
 
-  const allowedPages = superAdmin
+  const allowedPages: ReadonlyArray<{ path: string; icon: IconName; label: string }> = superAdmin
     ? superAdminPages
     : admin
-      ? pages
-      : ([{ path: home, icon: 'home', label: session.role === 'HR' ? 'Takımlar' : 'Hesabım' }] as const);
+      ? [...pages, callUploadPage]
+      : session.role === 'HR'
+        ? [{ path: home, icon: 'home', label: 'Takımlar' }, callUploadPage]
+        : [{ path: home, icon: 'home', label: 'Hesabım' }];
 
   const superAdminCompanyId =
     superAdmin && path.startsWith('/super-admin/companies/')
       ? decodeURIComponent(path.slice('/super-admin/companies/'.length))
       : null;
 
+  const callId =
+    canManageCalls && path.startsWith('/calls/') && path !== callUploadPage.path
+      ? decodeURIComponent(path.slice('/calls/'.length))
+      : null;
+
   const allowed =
     allowedPages.some(page => page.path === path) ||
-    Boolean(superAdmin && (path === '/super-admin' || superAdminCompanyId));
+    Boolean(superAdmin && (path === '/super-admin' || superAdminCompanyId)) ||
+    Boolean(callId);
 
   const viewProps: UserViewProps = { users, onNew: () => setEditor('new'), onEdit: setEditor };
   function save(fields: UserFields, id?: string) {
@@ -343,7 +357,9 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
         }}
       />
     );
-  } else if (path === '/operator') content = <OperatorPage user={users.find(user => user.id === session.id)} session={session} />;
+  } else if (path === callUploadPage.path) content = <CallUpload />;
+  else if (callId) content = <CallStatusPage key={callId} callId={callId} />;
+  else if (path === '/operator') content = <OperatorPage user={users.find(user => user.id === session.id)} session={session} />;
   else if (path === '/hr') content = <TeamPage users={users} />;
   else if (path === '/admin/users') content = <Directory key={hash} params={searchParams} {...viewProps} />;
   else if (path === '/admin/teams') content = <TeamPage users={users} membershipLinks />;
@@ -356,7 +372,8 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
         {allowedPages.map(page => {
           const isCurrent =
             path === page.path ||
-            (page.path === '/super-admin/companies' && isSuperAdminRoute);
+            (page.path === '/super-admin/companies' && isSuperAdminRoute) ||
+            (page.path === callUploadPage.path && Boolean(callId));
           return (
             <a key={page.path} href={'#' + page.path} aria-current={isCurrent ? 'page' : undefined}>
               <Icon name={page.icon} />
@@ -383,6 +400,7 @@ export function App() {
   }} />;
   return <Workspace session={session} onSignOut={() => {
     signOut();
+    forgetRecentCalls();
     location.hash = '/login';
     setSession(null);
   }} />;

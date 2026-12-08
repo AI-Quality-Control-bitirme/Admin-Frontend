@@ -232,3 +232,42 @@ dialog,.popover{
   .login-shell{padding:24px 14px}
   .login-panel{border-radius:20px}
 }
+
+/* Call upload and processing status (SCRUM-81). */
+.call-layout{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:20px;align-items:start;margin-bottom:20px}
+.upload-form{margin-top:18px}
+.upload-form input[type=file]{padding:10px;cursor:pointer}
+.metadata-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.form-actions{display:flex;justify-content:flex-end}
+.form-actions .primary:disabled{cursor:not-allowed;opacity:.6;transform:none}
+.hint{color:var(--muted);font-size:13px;margin:0}
+.result-top{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.upload-result{display:grid;gap:14px}
+.upload-result .primary{justify-self:start}
+.id-list{display:grid;gap:12px;margin:18px 0 0}
+.id-list dt{font-size:13px;color:var(--muted);margin-bottom:4px}
+.id-list dd{margin:0;overflow-wrap:anywhere;font-weight:650}
+.id-list code,.recent-calls code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.86em;color:#e5edff;background:rgba(226,235,255,.1);padding:3px 7px;border-radius:6px}
+.recent-calls h2{margin-bottom:14px}
+.call-layout+.back-bar,.back-bar+.panel{margin-top:16px}
+.panel+.panel{margin-top:20px}
+.stage-badge{border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700;white-space:nowrap;background:rgba(90,146,255,.23);color:#d7e5ff}
+.stage-badge[data-stage=transcribed]{background:rgba(75,205,159,.2);color:#c7f6e5}
+.stage-badge[data-stage=failed]{background:rgba(255,103,123,.18);color:#ffc3cb}
+.stage-steps{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:6px 0 4px;padding:0}
+.stage-steps li{display:flex;align-items:center;gap:10px;padding:12px;border-radius:12px;border:1px solid var(--line);color:var(--muted);font-weight:650}
+.step-dot{width:12px;height:12px;border-radius:50%;flex:none;background:rgba(226,235,255,.25)}
+.stage-steps li[data-state=done]{color:var(--ink)}
+.stage-steps li[data-state=done] .step-dot{background:#4bcd9f}
+.stage-steps li[data-state=current]{color:var(--ink);border-color:rgba(149,184,255,.5)}
+.stage-steps li[data-state=current] .step-dot{background:#7ca8ff;animation:pulse 1.2s ease-in-out infinite}
+.stage-steps li[data-state=failed]{color:#ffc3cb;border-color:rgba(255,180,190,.35)}
+.stage-steps li[data-state=failed] .step-dot{background:#ff677b}
+.in-progress{display:flex;align-items:center;gap:10px;color:var(--muted);margin-top:12px}
+.spinner{width:16px;height:16px;border-radius:50%;border:2px solid rgba(226,235,255,.25);border-top-color:#7ca8ff;animation:spin .8s linear infinite;flex:none}
+.transcript-text{margin-top:12px;line-height:1.65;white-space:pre-wrap}
+section .hint{margin-top:12px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{50%{opacity:.35}}
+@media(max-width:1080px){.call-layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:720px){.metadata-grid,.stage-steps{grid-template-columns:minmax(0,1fr)}}

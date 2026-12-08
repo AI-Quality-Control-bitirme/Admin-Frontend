@@ -22,11 +22,27 @@ Vite’ın terminalde yazdığı yerel adresi açın. Üretim çıktısı için 
 | Rol | Varsayılan ekran | Erişim |
 | --- | --- | --- |
 | Super Admin | `#/super-admin/companies` | Kayıtlı şirket listesi, arama, şirket detayları ve şirket yöneticisi bilgileri |
-| Company Admin | `#/admin` | Şirket özeti, kullanıcılar, takımlar, HR ve Operator hesap yönetimi |
-| HR | `#/hr` | Şirketin takım ve üye sayısı özeti |
+| Company Admin | `#/admin` | Şirket özeti, kullanıcılar, takımlar, HR ve Operator hesap yönetimi, çağrı yükleme |
+| HR | `#/hr` | Şirketin takım ve üye sayısı özeti, çağrı yükleme |
 | Operator | `#/operator` | Kendi profil ve takım bilgileri |
 
-Oturum açan kullanıcı doğrudan rolüne ait panele yönlendirilir. `src/auth.ts` kayıt, giriş ve oturum saklamayı; `src/companies.ts` Super Admin şirket listesi ve detay API çağrılarını yönetir. Rol ve şirket yetkileri frontend yönlendirmesine ek olarak Admin Backend tarafından da uygulanır.
+Oturum açan kullanıcı doğrudan rolüne ait panele yönlendirilir. `src/auth.ts` kayıt, giriş ve oturum saklamayı; `src/companies.ts` Super Admin şirket listesi ve detay API çağrılarını; `src/calls.ts` çağrı yükleme ve durum API çağrılarını yönetir. Rol ve şirket yetkileri frontend yönlendirmesine ek olarak Admin Backend tarafından da uygulanır.
+
+## Çağrı yükleme ve işlem durumu (SCRUM-81)
+
+Company Admin ve HR kullanıcıları menüdeki **Çağrı yükle** (`#/calls/new`) ekranından MP3 kaydı yükler. Dosya seçilir seçilmez tarayıcıda denetlenir: yalnızca `.mp3` / `audio/mpeg` kabul edilir ve boyut `VITE_MAX_UPLOAD_MB` sınırını aşamaz. Geçersiz dosyada istek gönderilmez ve hata alanın altında gösterilir. Harici çağrı numarası, arayan ve aranan numara isteğe bağlıdır.
+
+Yükleme `POST /calls` ile Admin Backend'e gider. Backend çağrıyı STT Service'e iletir ve bir `correlation_id` üretir. Başarılı yüklemede çağrı ID'si ve correlation ID ekranda gösterilir; aynı oturumdaki yüklemeler sayfanın altında listelenir.
+
+**Çağrı durumu** ekranı (`#/calls/<çağrı-id>`) `GET /calls/{id}` uç noktasını `VITE_STATUS_POLL_MS` aralığıyla sorgular ve aşamaları gösterir: Yüklendi → Transkript işleniyor → Transkript hazır (ya da Başarısız). Transkript hazır olduğunda `GET /calls/{id}/transcript` ile metin gösterilir. Transkript henüz hazır değilken gelen `409` yanıtı hata olarak değil "işleniyor" durumu olarak gösterilir. Son duruma ulaşıldığında sorgulama durur. Ağ hatalarında sorgulama artan aralıklarla (en fazla 15 sn) sürer; bilinmeyen çağrı veya yetki hatasında durur. Operator ve Super Admin hesapları bu ekranlara erişemez.
+
+## Testler
+
+```sh
+npm test
+```
+
+Bileşen testleri Vitest, jsdom ve Testing Library ile çalışır; `fetch` sahte yanıtlarla değiştirilir, backend gerekmez.
 
 ## Görsel tema
 

@@ -1,0 +1,138 @@
+import { useEffect, useState } from 'react';
+import { Icon } from './Icon';
+import {
+  fetchCallStatus,
+  fetchTranscript,
+  isTransient,
+  stageLabels,
+  stageOrder,
+  statusPollMs,
+  type CallStatus,
+  type CallTranscript,
+} from './calls';
+
+const dates = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const maxRetryMs = 15000;
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : 'Çağrı durumu alınamadı.';
+}
+
+function Steps({ status }: { status: CallStatus }) {
+  const failed = status.stage === 'failed';
+  const reached = failed ? 1 : stageOrder.indexOf(status.stage);
+  return <ol className="stage-steps">
+    {stageOrder.map((stage, index) => {
+      const state = failed && index === reached
+        ? 'failed'
+        : index < reached || (index === reached && status.isTerminal) ? 'done' : index === reached ? 'current' : 'pending';
+      return <li key={stage} data-state={state} aria-current={state === 'current' ? 'step' : undefined}>
+        <span className="step-dot" aria-hidden="true" />
+        <span>{failed && index === reached ? stageLabels.failed : stageLabels[stage]}</span>
+      </li>;
+    })}
+  </ol>;
+}
+
+export function CallStatusPage({ callId, pollMs = statusPollMs }: { callId: string; pollMs?: number }) {
+  const [status, setStatus] = useState<CallStatus | null>(null);
+  const [transcript, setTranscript] = useState<CallTranscript | null>(null);
+  const [error, setError] = useState('');
+  const [warning, setWarning] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer = 0;
+    let delay = pollMs;
+    setStatus(null);
+    setTranscript(null);
+    setError('');
+    setWarning('');
+
+    async function tick() {
+      try {
+        const next = await fetchCallStatus(callId, controller.signal);
+        setStatus(next);
+        setWarning('');
+        delay = pollMs;
+        if (next.stage === 'transcribed') {
+          const result = await fetchTranscript(callId, controller.signal);
+          // A 409 here means the transcript is still being written; keep polling.
+          if (result.state === 'ready') {
+            setTranscript(result.transcript);
+            return;
+          }
+        } else if (next.isTerminal) {
+          return;
+        }
+      } catch (caught) {
+        if (controller.signal.aborted) return;
+        if (!isTransient(caught)) {
+          setError(message(caught));
+          return;
+        }
+        setWarning(`${message(caught)} Yeniden deneniyor…`);
+        delay = Math.min(delay * 2, maxRetryMs);
+      }
+      if (!controller.signal.aborted) timer = window.setTimeout(tick, delay);
+    }
+
+    void tick();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [callId, pollMs]);
+
+  const live = status && !status.isTerminal;
+
+  return <>
+    <div className="heading reveal">
+      <h1>Çağrı durumu</h1>
+      <p>Ses kaydının işlem aşamalarını takip edin. Sayfa otomatik olarak güncellenir.</p>
+    </div>
+    <div className="back-bar"><a className="secondary compact-button" href="#/calls/new"><Icon name="arrowLeft" />Yeni yükleme</a></div>
+
+    {error ? <section className="panel reveal">
+      <div className="state-box state-error" role="alert">
+        <span className="state-icon"><Icon name="alert" /></span>
+        <h3>Durum alınamadı</h3>
+        <p>{error}</p>
+      </div>
+    </section> : !status ? <section className="panel reveal" aria-busy="true">
+      <div className="skeleton-list"><div className="skeleton-row" /><div className="skeleton-row" /></div>
+      <p className="muted">Çağrı durumu yükleniyor…</p>
+    </section> : <>
+      <section className="panel reveal" aria-labelledby="status-title">
+        <div className="panel-top">
+          <h2 id="status-title">{status.fileName}</h2>
+          <span className="stage-badge" data-stage={status.stage} role="status" aria-live="polite">{stageLabels[status.stage]}</span>
+        </div>
+        <Steps status={status} />
+        {warning ? <p className="message" role="alert">{warning}</p> : null}
+        {status.stage === 'failed' ? <p className="message" role="alert">
+          Transkript oluşturulamadı{status.errorMessage ? `: ${status.errorMessage}` : '.'}
+        </p> : null}
+        <dl className="id-list">
+          <div><dt>Çağrı ID</dt><dd><code>{status.callId}</code></dd></div>
+          <div><dt>Correlation ID</dt><dd><code>{status.correlationId}</code></dd></div>
+          <div><dt>Yüklenme</dt><dd>{dates.format(new Date(status.uploadedAt))}</dd></div>
+          {status.updatedAt ? <div><dt>Son güncelleme</dt><dd>{dates.format(new Date(status.updatedAt))}</dd></div> : null}
+        </dl>
+      </section>
+      <section className="panel reveal" aria-labelledby="transcript-title">
+        <h2 id="transcript-title">Transkript</h2>
+        {transcript
+          ? <>
+            {transcript.language ? <p className="muted">Dil: {transcript.language}</p> : null}
+            <p className="transcript-text">{transcript.text}</p>
+          </>
+          : status.stage === 'failed'
+            ? <p className="muted">Bu çağrı için transkript yok.</p>
+            : <p className="in-progress"><span className="spinner" aria-hidden="true" />
+              Transkript işleniyor. Hazır olduğunda burada görünecek.</p>}
+        {live ? <p className="hint">Durum her {Math.round(pollMs / 1000) || 1} saniyede bir yenileniyor.</p> : null}
+      </section>
+    </>}
+  </>;
+}

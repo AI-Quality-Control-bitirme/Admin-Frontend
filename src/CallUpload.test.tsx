@@ -1,0 +1,116 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CallUpload } from './CallUpload';
+
+const uploaded = {
+  call_id: '6f1c2a5e-0000-4000-8000-000000000001',
+  correlation_id: '9b2d7c11-0000-4000-8000-000000000002',
+  original_filename: 'call-001.mp3',
+  stage: 'uploaded',
+  is_terminal: false,
+  error_message: null,
+  uploaded_at: '2026-12-08T10:00:00Z',
+  updated_at: '2026-12-08T10:00:00Z',
+};
+
+function mp3(name = 'call-001.mp3', size = 32, type = 'audio/mpeg') {
+  return new File([new Uint8Array(size)], name, { type });
+}
+
+function json(status: number, body: unknown) {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+describe('CallUpload', () => {
+  beforeEach(() => {
+    sessionStorage.setItem('rezona-auth-token', 'token-123');
+  });
+
+  it('uploads a valid MP3 and shows the call and correlation ids', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(201, uploaded));
+    const user = userEvent.setup();
+    render(<CallUpload />);
+
+    await user.upload(screen.getByLabelText('MP3 dosyası'), mp3());
+    await user.type(screen.getByLabelText('Harici çağrı no'), 'pbx-42');
+    await user.click(screen.getByRole('button', { name: 'Yükle' }));
+
+    expect(await screen.findByRole('heading', { name: 'Kayıt yüklendi' })).toBeInTheDocument();
+    expect(screen.getAllByText(uploaded.call_id)[0]).toBeInTheDocument();
+    expect(screen.getAllByText(uploaded.correlation_id)[0]).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'İşlem durumunu izle' }))
+      .toHaveAttribute('href', `#/calls/${uploaded.call_id}`);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('http://admin.test/calls');
+    expect(init.method).toBe('POST');
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer token-123');
+    const body = init.body as FormData;
+    expect((body.get('audio') as File).name).toBe('call-001.mp3');
+    expect(body.get('external_call_id')).toBe('pbx-42');
+    expect(body.has('caller_number')).toBe(false);
+  });
+
+  it('rejects a non-MP3 file inline without calling the API', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+    const user = userEvent.setup({ applyAccept: false });
+    render(<CallUpload />);
+
+    await user.upload(screen.getByLabelText('MP3 dosyası'), mp3('call.wav', 32, 'audio/wav'));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Yalnızca MP3');
+    expect(screen.getByRole('button', { name: 'Yükle' })).toBeDisabled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects an oversize file inline without calling the API', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+    const user = userEvent.setup();
+    render(<CallUpload />);
+
+    await user.upload(screen.getByLabelText('MP3 dosyası'), mp3('big.mp3', 1024 * 1024 + 1));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('1 MB sınırını aşıyor');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('shows the API validation message when the server rejects the file', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(415, { detail: 'File content is not a valid MP3 stream' }));
+    const user = userEvent.setup();
+    render(<CallUpload />);
+
+    await user.upload(screen.getByLabelText('MP3 dosyası'), mp3());
+    await user.click(screen.getByRole('button', { name: 'Yükle' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Yalnızca MP3');
+    expect(alert).toHaveTextContent('File content is not a valid MP3 stream');
+    expect(screen.queryByRole('heading', { name: 'Kayıt yüklendi' })).not.toBeInTheDocument();
+  });
+
+  it('shows a network error when the Admin Service cannot be reached', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+    const user = userEvent.setup();
+    render(<CallUpload />);
+
+    await user.upload(screen.getByLabelText('MP3 dosyası'), mp3());
+    await user.click(screen.getByRole('button', { name: 'Yükle' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Admin Service’e ulaşılamadı');
+  });
+
+  it('does not upload without a session token', async () => {
+    sessionStorage.clear();
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+    const user = userEvent.setup();
+    render(<CallUpload />);
+
+    await user.upload(screen.getByLabelText('MP3 dosyası'), mp3());
+    await user.click(screen.getByRole('button', { name: 'Yükle' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Oturum süresi doldu');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
