@@ -18,6 +18,17 @@ export type CallTranscript = {
   text: string;
   language: string | null;
   createdAt: string;
+  segments: TranscriptSegment[];
+};
+
+export type SpeakerRole = 'representative' | 'customer';
+
+export type TranscriptSegment = {
+  segment_id: string;
+  start_ms: number;
+  end_ms: number;
+  text: string;
+  speaker: SpeakerRole;
 };
 
 export type TranscriptResult =
@@ -46,6 +57,7 @@ type ApiTranscript = {
   transcript_text: string;
   language: string | null;
   created_at: string;
+  segments?: TranscriptSegment[];
 };
 
 export const stageOrder: readonly CallStage[] = ['uploaded', 'transcribing', 'transcribed'];
@@ -168,16 +180,31 @@ export async function fetchTranscript(callId: string, signal?: AbortSignal): Pro
     return { state: 'unavailable', stage: detail?.stage ?? 'transcribing', errorMessage: detail?.error_message ?? null };
   }
   if (!response.ok) throw await toApiError(response);
-  const body = (await response.json()) as ApiTranscript;
+  return { state: 'ready', transcript: toTranscript((await response.json()) as ApiTranscript) };
+}
+
+function toTranscript(body: ApiTranscript): CallTranscript {
   return {
-    state: 'ready',
-    transcript: {
-      transcriptionId: body.transcription_id,
-      text: body.transcript_text,
-      language: body.language,
-      createdAt: body.created_at,
-    },
+    transcriptionId: body.transcription_id,
+    text: body.transcript_text,
+    language: body.language,
+    createdAt: body.created_at,
+    segments: body.segments ?? [],
   };
+}
+
+export async function saveSpeakerCorrections(
+  callId: string,
+  transcriptionId: string,
+  corrections: Record<string, SpeakerRole>,
+): Promise<CallTranscript> {
+  const response = await request(`/calls/${encodeURIComponent(callId)}/transcript/speakers`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ transcription_id: transcriptionId, corrections }),
+  });
+  if (!response.ok) throw await toApiError(response);
+  return toTranscript((await response.json()) as ApiTranscript);
 }
 
 /** Errors worth retrying while polling: network failures and upstream outages. */

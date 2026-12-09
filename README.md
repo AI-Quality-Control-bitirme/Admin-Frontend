@@ -36,6 +36,14 @@ Yükleme `POST /calls` ile Admin Backend'e gider. Backend çağrıyı STT Servic
 
 **Çağrı durumu** ekranı (`#/calls/<çağrı-id>`) `GET /calls/{id}` uç noktasını `VITE_STATUS_POLL_MS` aralığıyla sorgular ve aşamaları gösterir: Yüklendi → Transkript işleniyor → Transkript hazır (ya da Başarısız). Transkript hazır olduğunda `GET /calls/{id}/transcript` ile metin gösterilir. Transkript henüz hazır değilken gelen `409` yanıtı hata olarak değil "işleniyor" durumu olarak gösterilir. Son duruma ulaşıldığında sorgulama durur. Ağ hatalarında sorgulama artan aralıklarla (en fazla 15 sn) sürer; bilinmeyen çağrı veya yetki hatasında durur. Operator ve Super Admin hesapları bu ekranlara erişemez.
 
+## Konuşmacı rolü düzeltme (SCRUM-82)
+
+Segmentli bir transkript hazır olduğunda çağrı durum ekranında her bölümün
+zaman aralığı ve konuşmacı rolü görünür. HR rolü temsilci ve müşteri
+etiketlerini değiştirebilir. **Rolleri kaydet** düğmesi yalnızca değişen
+etiketleri gönderir. Aynı çağrıyı yenileyerek kaydı doğrulayın. Company Admin
+hesabında aynı ekran salt okunur. Düz metin transkriptler eskisi gibi gösterilir.
+
 ## Testler
 
 ```sh
