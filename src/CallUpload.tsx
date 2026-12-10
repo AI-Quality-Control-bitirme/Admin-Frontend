@@ -73,11 +73,11 @@ export function CallUpload() {
         <h2 id="upload-title">Ses kaydı</h2>
         <form className="upload-form" onSubmit={submit} noValidate>
           <label>
-            MP3 dosyası
+            Ses dosyası
             <input
               ref={input}
               type="file"
-              accept=".mp3,audio/mpeg"
+              accept=".mp3,.wav"
               aria-invalid={fileError ? true : undefined}
               aria-describedby={fileError ? 'audio-error' : 'audio-hint'}
               onChange={event => choose(event.target.files?.[0] ?? null)}
@@ -85,7 +85,7 @@ export function CallUpload() {
           </label>
           {fileError
             ? <p id="audio-error" className="message" role="alert">{fileError}</p>
-            : <p id="audio-hint" className="hint">Yalnızca MP3, en fazla {maxUploadMb} MB.</p>}
+            : <p id="audio-hint" className="hint">MP3 veya WAV, en fazla {maxUploadMb} MB.</p>}
           <div className="metadata-grid">
             <label>Harici çağrı no <input maxLength={255} placeholder="pbx-42" {...field('externalCallId')} /></label>
             <label>Arayan numara <input maxLength={64} inputMode="tel" placeholder="+90 555 123 45 67" {...field('callerNumber')} /></label>

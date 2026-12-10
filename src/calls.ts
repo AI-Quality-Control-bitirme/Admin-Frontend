@@ -75,13 +75,20 @@ export const maxUploadMb = Number.isFinite(configuredMb) && configuredMb > 0 ? c
 const configuredPoll = Number(import.meta.env.VITE_STATUS_POLL_MS);
 export const statusPollMs = Number.isFinite(configuredPoll) && configuredPoll > 0 ? configuredPoll : 3000;
 
-const mp3Types = new Set(['', 'audio/mpeg', 'audio/mp3', 'audio/mpeg3', 'audio/x-mpeg-3']);
+const audioTypes = new Map([
+  ['mp3', new Set(['audio/mpeg', 'audio/mp3', 'audio/mpeg3', 'audio/x-mpeg-3'])],
+  ['wav', new Set(['audio/wav', 'audio/wave', 'audio/x-wav', 'audio/vnd.wave', 'audio/x-pn-wav'])],
+]);
+const unsupportedAudioMessage = 'Yalnızca MP3 ve WAV biçimindeki ses kayıtları yüklenebilir.';
 
 /** Mirrors the STT Service rules (SCRUM-55) so invalid files never reach the API. */
 export function validateAudioFile(file: File | null | undefined): string | null {
   if (!file) return 'Bir ses kaydı seçin.';
-  if (!file.name.toLowerCase().endsWith('.mp3') || !mp3Types.has(file.type.toLowerCase())) {
-    return 'Yalnızca MP3 biçimindeki ses kayıtları yüklenebilir.';
+  const suffix = file.name.toLowerCase().match(/.\.(mp3|wav)$/)?.[1];
+  const acceptedTypes = suffix ? audioTypes.get(suffix) : undefined;
+  const contentType = file.type.toLowerCase();
+  if (!acceptedTypes || (contentType && contentType !== 'application/octet-stream' && !acceptedTypes.has(contentType))) {
+    return unsupportedAudioMessage;
   }
   if (file.size === 0) return 'Seçilen dosya boş.';
   if (file.size > maxUploadMb * 1024 * 1024) {
@@ -102,7 +109,7 @@ const statusMessages: Record<number, string> = {
   403: 'Bu hesabın çağrı kaydı yükleme ve izleme yetkisi yok.',
   404: 'Çağrı kaydı bulunamadı.',
   413: `Dosya ${maxUploadMb} MB sınırını aşıyor.`,
-  415: 'Yalnızca MP3 biçimindeki ses kayıtları yüklenebilir.',
+  415: unsupportedAudioMessage,
   422: 'Dosya veya çağrı bilgileri geçersiz.',
   502: 'Ses servisine şu anda ulaşılamıyor. Biraz sonra tekrar deneyin.',
 };

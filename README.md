@@ -30,7 +30,7 @@ Oturum açan kullanıcı doğrudan rolüne ait panele yönlendirilir. `src/auth.
 
 ## Çağrı yükleme ve işlem durumu (SCRUM-81)
 
-Company Admin ve HR kullanıcıları menüdeki **Çağrı yükle** (`#/calls/new`) ekranından MP3 kaydı yükler. Dosya seçilir seçilmez tarayıcıda denetlenir: yalnızca `.mp3` / `audio/mpeg` kabul edilir ve boyut `VITE_MAX_UPLOAD_MB` sınırını aşamaz. Geçersiz dosyada istek gönderilmez ve hata alanın altında gösterilir. Harici çağrı numarası, arayan ve aranan numara isteğe bağlıdır.
+Company Admin ve HR kullanıcıları menüdeki **Çağrı yükle** (`#/calls/new`) ekranından MP3 veya WAV kaydı yükler. Tarayıcı dosya uzantısını, medya türünü ve `VITE_MAX_UPLOAD_MB` boyut sınırını kontrol eder. Geçersiz dosyada istek gönderilmez ve hata alanın altında gösterilir. Harici çağrı numarası, arayan ve aranan numara isteğe bağlıdır.
 
 Yükleme `POST /calls` ile Admin Backend'e gider. Backend çağrıyı STT Service'e iletir ve bir `correlation_id` üretir. Başarılı yüklemede çağrı ID'si ve correlation ID ekranda gösterilir; aynı oturumdaki yüklemeler sayfanın altında listelenir.
 
