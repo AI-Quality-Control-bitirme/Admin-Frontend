@@ -42,9 +42,17 @@ const roleLabels: Record<ApiRole, Role> = {
   operator: 'Operator',
 };
 
-function apiBaseUrl(): string {
+export function apiBaseUrl(): string {
   const configured = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
   return (configured || 'http://localhost:8001').replace(/\/+$/, '');
+}
+
+export function authToken(): string | null {
+  try {
+    return sessionStorage.getItem(tokenKey);
+  } catch {
+    return null;
+  }
 }
 
 async function errorMessage(response: Response): Promise<string> {

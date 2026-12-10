@@ -1,0 +1,223 @@
+import { apiBaseUrl, authToken } from './auth';
+
+export type CallStage = 'uploaded' | 'transcribing' | 'transcribed' | 'failed';
+
+export type CallStatus = {
+  callId: string;
+  correlationId: string;
+  fileName: string;
+  stage: CallStage;
+  isTerminal: boolean;
+  errorMessage: string | null;
+  uploadedAt: string;
+  updatedAt: string | null;
+};
+
+export type CallTranscript = {
+  transcriptionId: string;
+  text: string;
+  language: string | null;
+  createdAt: string;
+};
+
+export type TranscriptResult =
+  | { state: 'ready'; transcript: CallTranscript }
+  | { state: 'unavailable'; stage: CallStage; errorMessage: string | null };
+
+export type CallMetadata = {
+  externalCallId: string;
+  callerNumber: string;
+  calleeNumber: string;
+};
+
+type ApiCallStatus = {
+  call_id: string;
+  correlation_id: string;
+  original_filename: string;
+  stage: CallStage;
+  is_terminal: boolean;
+  error_message: string | null;
+  uploaded_at: string;
+  updated_at: string | null;
+};
+
+type ApiTranscript = {
+  transcription_id: string;
+  transcript_text: string;
+  language: string | null;
+  created_at: string;
+};
+
+export const stageOrder: readonly CallStage[] = ['uploaded', 'transcribing', 'transcribed'];
+
+export const stageLabels: Record<CallStage, string> = {
+  uploaded: 'Yüklendi',
+  transcribing: 'Transkript işleniyor',
+  transcribed: 'Transkript hazır',
+  failed: 'Başarısız',
+};
+
+const configuredMb = Number(import.meta.env.VITE_MAX_UPLOAD_MB);
+export const maxUploadMb = Number.isFinite(configuredMb) && configuredMb > 0 ? configuredMb : 25;
+
+const configuredPoll = Number(import.meta.env.VITE_STATUS_POLL_MS);
+export const statusPollMs = Number.isFinite(configuredPoll) && configuredPoll > 0 ? configuredPoll : 3000;
+
+const mp3Types = new Set(['', 'audio/mpeg', 'audio/mp3', 'audio/mpeg3', 'audio/x-mpeg-3']);
+
+/** Mirrors the STT Service rules (SCRUM-55) so invalid files never reach the API. */
+export function validateAudioFile(file: File | null | undefined): string | null {
+  if (!file) return 'Bir ses kaydı seçin.';
+  if (!file.name.toLowerCase().endsWith('.mp3') || !mp3Types.has(file.type.toLowerCase())) {
+    return 'Yalnızca MP3 biçimindeki ses kayıtları yüklenebilir.';
+  }
+  if (file.size === 0) return 'Seçilen dosya boş.';
+  if (file.size > maxUploadMb * 1024 * 1024) {
+    return `Dosya ${maxUploadMb} MB sınırını aşıyor.`;
+  }
+  return null;
+}
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+const statusMessages: Record<number, string> = {
+  401: 'Oturum süresi doldu. Lütfen yeniden giriş yapın.',
+  403: 'Bu hesabın çağrı kaydı yükleme ve izleme yetkisi yok.',
+  404: 'Çağrı kaydı bulunamadı.',
+  413: `Dosya ${maxUploadMb} MB sınırını aşıyor.`,
+  415: 'Yalnızca MP3 biçimindeki ses kayıtları yüklenebilir.',
+  422: 'Dosya veya çağrı bilgileri geçersiz.',
+  502: 'Ses servisine şu anda ulaşılamıyor. Biraz sonra tekrar deneyin.',
+};
+
+async function readDetail(response: Response): Promise<unknown> {
+  try {
+    return ((await response.json()) as { detail?: unknown }).detail;
+  } catch {
+    return undefined;
+  }
+}
+
+function detailText(detail: unknown): string {
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    return detail.map(item => (item as { msg?: string })?.msg).filter(Boolean).join(' ');
+  }
+  return '';
+}
+
+async function toApiError(response: Response): Promise<ApiError> {
+  const detail = detailText(await readDetail(response));
+  const base = statusMessages[response.status] ?? `İşlem tamamlanamadı (HTTP ${response.status}).`;
+  return new ApiError(detail && response.status !== 401 ? `${base} (${detail})` : base, response.status);
+}
+
+async function request(path: string, init: RequestInit = {}): Promise<Response> {
+  const token = authToken();
+  if (!token) throw new ApiError(statusMessages[401], 401);
+  try {
+    return await fetch(`${apiBaseUrl()}${path}`, {
+      ...init,
+      headers: { ...init.headers, Authorization: `Bearer ${token}` },
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    throw new ApiError('Admin Service’e ulaşılamadı. Bağlantınızı kontrol edin.', 0);
+  }
+}
+
+function toStatus(body: ApiCallStatus): CallStatus {
+  return {
+    callId: body.call_id,
+    correlationId: body.correlation_id,
+    fileName: body.original_filename,
+    stage: body.stage,
+    isTerminal: body.is_terminal,
+    errorMessage: body.error_message,
+    uploadedAt: body.uploaded_at,
+    updatedAt: body.updated_at,
+  };
+}
+
+export async function uploadCall(file: File, metadata: CallMetadata): Promise<CallStatus> {
+  const form = new FormData();
+  form.append('audio', file, file.name);
+  if (metadata.externalCallId.trim()) form.append('external_call_id', metadata.externalCallId.trim());
+  if (metadata.callerNumber.trim()) form.append('caller_number', metadata.callerNumber.trim());
+  if (metadata.calleeNumber.trim()) form.append('callee_number', metadata.calleeNumber.trim());
+  const response = await request('/calls', { method: 'POST', body: form });
+  if (response.status !== 201) throw await toApiError(response);
+  return toStatus((await response.json()) as ApiCallStatus);
+}
+
+export async function fetchCallStatus(callId: string, signal?: AbortSignal): Promise<CallStatus> {
+  const response = await request(`/calls/${encodeURIComponent(callId)}`, { signal });
+  if (!response.ok) throw await toApiError(response);
+  return toStatus((await response.json()) as ApiCallStatus);
+}
+
+export async function fetchTranscript(callId: string, signal?: AbortSignal): Promise<TranscriptResult> {
+  const response = await request(`/calls/${encodeURIComponent(callId)}/transcript`, { signal });
+  if (response.status === 409) {
+    const detail = (await readDetail(response)) as { stage?: CallStage; error_message?: string | null } | undefined;
+    return { state: 'unavailable', stage: detail?.stage ?? 'transcribing', errorMessage: detail?.error_message ?? null };
+  }
+  if (!response.ok) throw await toApiError(response);
+  const body = (await response.json()) as ApiTranscript;
+  return {
+    state: 'ready',
+    transcript: {
+      transcriptionId: body.transcription_id,
+      text: body.transcript_text,
+      language: body.language,
+      createdAt: body.created_at,
+    },
+  };
+}
+
+/** Errors worth retrying while polling: network failures and upstream outages. */
+export function isTransient(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 0 || error.status >= 500);
+}
+
+const recentKey = 'rezona-recent-calls';
+
+export type RecentCall = { callId: string; correlationId: string; fileName: string; uploadedAt: string };
+
+export function recentCalls(): RecentCall[] {
+  try {
+    const parsed = JSON.parse(sessionStorage.getItem(recentKey) ?? '[]') as unknown;
+    return Array.isArray(parsed) ? (parsed as RecentCall[]).filter(item => typeof item?.callId === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function rememberCall(status: CallStatus): RecentCall[] {
+  const entry: RecentCall = {
+    callId: status.callId,
+    correlationId: status.correlationId,
+    fileName: status.fileName,
+    uploadedAt: status.uploadedAt,
+  };
+  const next = [entry, ...recentCalls().filter(item => item.callId !== entry.callId)].slice(0, 10);
+  try {
+    sessionStorage.setItem(recentKey, JSON.stringify(next));
+  } catch {
+    // The list is a convenience; the upload itself already succeeded.
+  }
+  return next;
+}
+
+export function forgetRecentCalls(): void {
+  try {
+    sessionStorage.removeItem(recentKey);
+  } catch {
+    // Nothing to clear.
+  }
+}
