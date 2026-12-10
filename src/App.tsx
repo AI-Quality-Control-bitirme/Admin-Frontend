@@ -7,6 +7,7 @@ import { type DemoOverride } from './companies';
 import { restoreSession, signOut, type Session } from './auth';
 import { CallUpload } from './CallUpload';
 import { CallStatusPage } from './CallStatus';
+import { DraftScorecardPage } from './DraftScorecard';
 import { forgetRecentCalls } from './calls';
 import { assignableRoles, company, companyUsers, teams, type Role, type User, type UserFields } from './users';
 
@@ -316,15 +317,22 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
       ? decodeURIComponent(path.slice('/super-admin/companies/'.length))
       : null;
 
+  const devScorecard = canManageCalls && path === '/dev/scorecard';
+  const callScorecardMatch = canManageCalls && path.startsWith('/calls/') && path.endsWith('/scorecard');
+  const callScorecardId = callScorecardMatch
+    ? decodeURIComponent(path.slice('/calls/'.length).replace(/\/scorecard$/, ''))
+    : null;
   const callId =
-    canManageCalls && path.startsWith('/calls/') && path !== callUploadPage.path
+    canManageCalls && path.startsWith('/calls/') && path !== callUploadPage.path && !callScorecardMatch
       ? decodeURIComponent(path.slice('/calls/'.length))
       : null;
 
   const allowed =
     allowedPages.some(page => page.path === path) ||
     Boolean(superAdmin && (path === '/super-admin' || superAdminCompanyId)) ||
-    Boolean(callId);
+    Boolean(callId) ||
+    devScorecard ||
+    Boolean(callScorecardId);
 
   const viewProps: UserViewProps = { users, onNew: () => setEditor('new'), onEdit: setEditor };
   function save(fields: UserFields, id?: string) {
@@ -357,7 +365,9 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
         }}
       />
     );
-  } else if (path === callUploadPage.path) content = <CallUpload />;
+  }   else if (path === callUploadPage.path) content = <CallUpload />;
+  else if (devScorecard) content = <DraftScorecardPage backHref="#/calls/new" />;
+  else if (callScorecardId) content = <DraftScorecardPage key={callScorecardId} callId={callScorecardId} backHref={`#/calls/${encodeURIComponent(callScorecardId)}`} />;
   else if (callId) content = <CallStatusPage key={callId} callId={callId} canEditSpeakers={session.role === 'HR'} />;
   else if (path === '/operator') content = <OperatorPage user={users.find(user => user.id === session.id)} session={session} />;
   else if (path === '/hr') content = <TeamPage users={users} />;
@@ -373,7 +383,7 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
           const isCurrent =
             path === page.path ||
             (page.path === '/super-admin/companies' && isSuperAdminRoute) ||
-            (page.path === callUploadPage.path && Boolean(callId));
+            (page.path === callUploadPage.path && (Boolean(callId) || Boolean(callScorecardId) || devScorecard));
           return (
             <a key={page.path} href={'#' + page.path} aria-current={isCurrent ? 'page' : undefined}>
               <Icon name={page.icon} />
