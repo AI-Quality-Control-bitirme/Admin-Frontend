@@ -30,11 +30,19 @@ Oturum açan kullanıcı doğrudan rolüne ait panele yönlendirilir. `src/auth.
 
 ## Çağrı yükleme ve işlem durumu (SCRUM-81)
 
-Company Admin ve HR kullanıcıları menüdeki **Çağrı yükle** (`#/calls/new`) ekranından MP3 kaydı yükler. Dosya seçilir seçilmez tarayıcıda denetlenir: yalnızca `.mp3` / `audio/mpeg` kabul edilir ve boyut `VITE_MAX_UPLOAD_MB` sınırını aşamaz. Geçersiz dosyada istek gönderilmez ve hata alanın altında gösterilir. Harici çağrı numarası, arayan ve aranan numara isteğe bağlıdır.
+Company Admin ve HR kullanıcıları menüdeki **Çağrı yükle** (`#/calls/new`) ekranından MP3 veya WAV kaydı yükler. Tarayıcı dosya uzantısını, medya türünü ve `VITE_MAX_UPLOAD_MB` boyut sınırını kontrol eder. Geçersiz dosyada istek gönderilmez ve hata alanın altında gösterilir. Harici çağrı numarası, arayan ve aranan numara isteğe bağlıdır.
 
 Yükleme `POST /calls` ile Admin Backend'e gider. Backend çağrıyı STT Service'e iletir ve bir `correlation_id` üretir. Başarılı yüklemede çağrı ID'si ve correlation ID ekranda gösterilir; aynı oturumdaki yüklemeler sayfanın altında listelenir.
 
 **Çağrı durumu** ekranı (`#/calls/<çağrı-id>`) `GET /calls/{id}` uç noktasını `VITE_STATUS_POLL_MS` aralığıyla sorgular ve aşamaları gösterir: Yüklendi → Transkript işleniyor → Transkript hazır (ya da Başarısız). Transkript hazır olduğunda `GET /calls/{id}/transcript` ile metin gösterilir. Transkript henüz hazır değilken gelen `409` yanıtı hata olarak değil "işleniyor" durumu olarak gösterilir. Son duruma ulaşıldığında sorgulama durur. Ağ hatalarında sorgulama artan aralıklarla (en fazla 15 sn) sürer; bilinmeyen çağrı veya yetki hatasında durur. Operator ve Super Admin hesapları bu ekranlara erişemez.
+
+## Konuşmacı rolü düzeltme (SCRUM-82)
+
+Segmentli bir transkript hazır olduğunda çağrı durum ekranında her bölümün
+zaman aralığı ve konuşmacı rolü görünür. HR rolü temsilci ve müşteri
+etiketlerini değiştirebilir. **Rolleri kaydet** düğmesi yalnızca değişen
+etiketleri gönderir. Aynı çağrıyı yenileyerek kaydı doğrulayın. Company Admin
+hesabında aynı ekran salt okunur. Düz metin transkriptler eskisi gibi gösterilir.
 
 ## Testler
 

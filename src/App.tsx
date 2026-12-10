@@ -358,7 +358,7 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
       />
     );
   } else if (path === callUploadPage.path) content = <CallUpload />;
-  else if (callId) content = <CallStatusPage key={callId} callId={callId} />;
+  else if (callId) content = <CallStatusPage key={callId} callId={callId} canEditSpeakers={session.role === 'HR'} />;
   else if (path === '/operator') content = <OperatorPage user={users.find(user => user.id === session.id)} session={session} />;
   else if (path === '/hr') content = <TeamPage users={users} />;
   else if (path === '/admin/users') content = <Directory key={hash} params={searchParams} {...viewProps} />;

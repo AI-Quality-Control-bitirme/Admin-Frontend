@@ -266,6 +266,10 @@ dialog,.popover{
 .in-progress{display:flex;align-items:center;gap:10px;color:var(--muted);margin-top:12px}
 .spinner{width:16px;height:16px;border-radius:50%;border:2px solid rgba(226,235,255,.25);border-top-color:#7ca8ff;animation:spin .8s linear infinite;flex:none}
 .transcript-text{margin-top:12px;line-height:1.65;white-space:pre-wrap}
+.speaker-segments{display:grid;gap:12px;padding:0;margin:16px 0;list-style:none}
+.speaker-segments li{padding:12px;border:1px solid currentColor;border-radius:10px;border-color:color-mix(in srgb,currentColor 20%,transparent)}
+.speaker-meta{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:6px}
+.speaker-meta select{font:inherit;padding:6px 8px;border-radius:6px}
 section .hint{margin-top:12px}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes pulse{50%{opacity:.35}}
