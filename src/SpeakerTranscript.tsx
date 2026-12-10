@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { saveSpeakerCorrections, type CallTranscript, type SpeakerRole } from './calls';
 
 const labels: Record<SpeakerRole, string> = {
@@ -11,16 +11,23 @@ function time(ms: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-export function SpeakerTranscript({ callId, transcript, canEdit }: {
+export function SpeakerTranscript({ callId, transcript, canEdit, highlightedSegmentId = null }: {
   callId: string;
   transcript: CallTranscript;
   canEdit: boolean;
+  highlightedSegmentId?: string | null;
 }) {
+  const segmentRefs = useRef<Record<string, HTMLLIElement | null>>({});
   const [saved, setSaved] = useState(transcript);
   const [draft, setDraft] = useState<Record<string, SpeakerRole>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    if (!highlightedSegmentId) return;
+    segmentRefs.current[highlightedSegmentId]?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+  }, [highlightedSegmentId]);
 
   function changeRole(segmentId: string, speaker: SpeakerRole, savedRole: SpeakerRole) {
     setDraft(current => {
@@ -54,7 +61,9 @@ export function SpeakerTranscript({ callId, transcript, canEdit }: {
   return <>
     <ol className="speaker-segments">
       {saved.segments.map((segment, index) => (
-        <li key={segment.segment_id}>
+        <li key={segment.segment_id} ref={element => { segmentRefs.current[segment.segment_id] = element; }}
+          data-segment-id={segment.segment_id}
+          className={highlightedSegmentId === segment.segment_id ? 'segment-highlight' : undefined}>
           <div className="speaker-meta">
             <span className="muted">{time(segment.start_ms)} – {time(segment.end_ms)}</span>
             {canEdit

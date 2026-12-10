@@ -44,6 +44,24 @@ etiketlerini değiştirebilir. **Rolleri kaydet** düğmesi yalnızca değişen
 etiketleri gönderir. Aynı çağrıyı yenileyerek kaydı doğrulayın. Company Admin
 hesabında aynı ekran salt okunur. Düz metin transkriptler eskisi gibi gösterilir.
 
+## AI taslak skor kartı (SCRUM-83)
+
+HR ve Company Admin kullanıcıları çağrı durum ekranından veya doğrudan `#/dev/scorecard`
+adresinden **salt okunur** AI skor kartını açabilir. Ekran SCRUM-27 kanıt modeline uygun
+şekilde kriter puanı, gerekçe ve transkript segmenti bağlantılarını gösterir; kanıt
+tıklanınca transkriptte ilgili bölüm vurgulanır. Üst bantta **AI taslağı — onaylanmadı**
+etiketi bulunur; puan düzenleme veya kabul akışı yoktur.
+
+Varsayılan veri kaynağı kontrol deposundaki mock JSON dosyasıdır:
+
+`src/fixtures/scrum-83-draft-evaluation.json`
+
+Canlı API için `.env` içinde `VITE_SCORECARD_SOURCE=api` ayarlayın; Admin Backend aynı
+JSON şeklinde `GET /calls/{id}/evaluation/draft` döndürmelidir (AIP `AgentResult` /
+SCRUM-60 ile uyumlu).
+
+Çağrıya özel rota: `#/calls/<çağrı-id>/scorecard`
+
 ## Testler
 
 ```sh
