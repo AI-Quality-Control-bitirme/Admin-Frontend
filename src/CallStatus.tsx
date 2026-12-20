@@ -94,7 +94,11 @@ export function CallStatusPage({ callId, pollMs = statusPollMs, canEditSpeakers 
       <h1>Çağrı durumu</h1>
       <p>Ses kaydının işlem aşamalarını takip edin. Sayfa otomatik olarak güncellenir.</p>
     </div>
-    <div className="back-bar"><a className="secondary compact-button" href="#/calls/new"><Icon name="arrowLeft" />Yeni yükleme</a></div>
+    <div className="back-bar">
+      <a className="secondary compact-button" href="#/calls/new"><Icon name="arrowLeft" />Yeni yükleme</a>
+      <a className="secondary compact-button" href={`#/calls/${encodeURIComponent(callId)}/scorecard`}>AI taslak skor kartı</a>
+      <a className="secondary compact-button" href="#/dev/scorecard">Demo skor kartı</a>
+    </div>
 
     {error ? <section className="panel reveal">
       <div className="state-box state-error" role="alert">

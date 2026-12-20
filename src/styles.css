@@ -267,7 +267,22 @@ dialog,.popover{
 .spinner{width:16px;height:16px;border-radius:50%;border:2px solid rgba(226,235,255,.25);border-top-color:#7ca8ff;animation:spin .8s linear infinite;flex:none}
 .transcript-text{margin-top:12px;line-height:1.65;white-space:pre-wrap}
 .speaker-segments{display:grid;gap:12px;padding:0;margin:16px 0;list-style:none}
-.speaker-segments li{padding:12px;border:1px solid currentColor;border-radius:10px;border-color:color-mix(in srgb,currentColor 20%,transparent)}
+.speaker-segments li{padding:12px;border:1px solid currentColor;border-radius:10px;border-color:color-mix(in srgb,currentColor 20%,transparent);transition:background .2s,border-color .2s}
+.speaker-segments li.segment-highlight{border-color:rgba(124,168,255,.75);background:rgba(90,146,255,.16);box-shadow:0 0 0 1px rgba(124,168,255,.35) inset}
+.back-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.draft-badge{border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700;background:rgba(255,196,86,.18);color:#ffe6b0;border:1px solid rgba(255,196,86,.35)}
+.scorecard-review.columns{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+.agent-scorecard+.agent-scorecard{margin-top:28px;padding-top:20px;border-top:1px solid var(--line)}
+.agent-scorecard h3{margin:0 0 4px;font-size:clamp(18px,2vw,24px)}
+.agent-meta{margin:0 0 12px}
+.criterion-title{display:block;font-weight:700}
+.criterion-id{font-size:12px}
+.score-pill{display:inline-block;border-radius:8px;padding:4px 10px;font-weight:700;background:rgba(75,205,159,.18);color:#c7f6e5}
+.score-pill[data-null=true]{background:rgba(226,235,255,.12);color:var(--muted)}
+.evidence-links{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.link-button{font:inherit;color:#9ec0ff;text-align:left;padding:0;border:0;background:none;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.link-button:hover{color:#c7dcff}
+.evidence-cell{min-width:10rem}
 .speaker-meta{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:6px}
 .speaker-meta select{font:inherit;padding:6px 8px;border-radius:6px}
 section .hint{margin-top:12px}
