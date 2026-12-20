@@ -1,6 +1,6 @@
 import { apiBaseUrl, authToken } from './auth';
 
-export type CallStage = 'uploaded' | 'transcribing' | 'transcribed' | 'failed';
+export type CallStage = 'uploaded' | 'transcribing' | 'transcribed' | 'evaluating' | 'evaluation_complete' | 'failed';
 
 export type CallStatus = {
   callId: string;
@@ -60,12 +60,16 @@ type ApiTranscript = {
   segments?: TranscriptSegment[];
 };
 
-export const stageOrder: readonly CallStage[] = ['uploaded', 'transcribing', 'transcribed'];
+export const stageOrder: readonly CallStage[] = [
+  'uploaded', 'transcribing', 'transcribed', 'evaluating', 'evaluation_complete',
+];
 
 export const stageLabels: Record<CallStage, string> = {
   uploaded: 'Yüklendi',
   transcribing: 'Transkript işleniyor',
   transcribed: 'Transkript hazır',
+  evaluating: 'Değerlendiriliyor',
+  evaluation_complete: 'Değerlendirme tamamlandı',
   failed: 'Başarısız',
 };
 
