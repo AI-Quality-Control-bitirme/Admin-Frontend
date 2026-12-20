@@ -9,19 +9,25 @@ import { CallUpload } from './CallUpload';
 import { CallStatusPage } from './CallStatus';
 import { DraftScorecardPage } from './DraftScorecard';
 import { forgetRecentCalls } from './calls';
+import { EvaluationSettings } from './EvaluationSettings';
+import { HotelEndpointPage } from './HotelEndpoint';
+import { ScorecardList } from './ScorecardList';
 import { assignableRoles, company, companyUsers, teams, type Role, type User, type UserFields } from './users';
 
 const pages = [
   { path: '/admin', icon: 'home', label: 'Genel Bakış' },
   { path: '/admin/users', icon: 'users', label: 'Kullanıcılar' },
   { path: '/admin/teams', icon: 'team', label: 'Takımlar' },
+  { path: '/admin/evaluation', icon: 'list', label: 'Değerlendirme' },
 ] as const;
 
 const superAdminPages = [
   { path: '/super-admin/companies', icon: 'building', label: 'Şirketler' },
+  { path: '/super-admin/hotel', icon: 'list', label: 'Otel sözleşmesi' },
 ] as const;
 
 const callUploadPage = { path: '/calls/new', icon: 'upload', label: 'Çağrı yükle' } as const;
+const scorecardListPage = { path: '/calls', icon: 'list', label: 'Skor kartları' } as const;
 
 const dates = new Intl.DateTimeFormat('tr-TR', { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' });
 const delay = (ms: number) => ({ '--delay': `${ms}ms` }) as CSSProperties;
@@ -307,9 +313,9 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
   const allowedPages: ReadonlyArray<{ path: string; icon: IconName; label: string }> = superAdmin
     ? superAdminPages
     : admin
-      ? [...pages, callUploadPage]
+      ? [...pages, scorecardListPage, callUploadPage]
       : session.role === 'HR'
-        ? [{ path: home, icon: 'home', label: 'Takımlar' }, callUploadPage]
+        ? [{ path: home, icon: 'home', label: 'Takımlar' }, scorecardListPage, callUploadPage]
         : [{ path: home, icon: 'home', label: 'Hesabım' }];
 
   const superAdminCompanyId =
@@ -332,7 +338,8 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
     Boolean(superAdmin && (path === '/super-admin' || superAdminCompanyId)) ||
     Boolean(callId) ||
     devScorecard ||
-    Boolean(callScorecardId);
+    Boolean(callScorecardId) ||
+    (canManageCalls && path === scorecardListPage.path);
 
   const viewProps: UserViewProps = { users, onNew: () => setEditor('new'), onEdit: setEditor };
   function save(fields: UserFields, id?: string) {
@@ -346,6 +353,8 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
   let content;
   if (isSuperAdminRoute && !superAdmin) content = <AccessDenied home={home} />;
   else if (!allowed) content = <AccessDenied home={home} />;
+  else if (path === '/super-admin/hotel') content = <HotelEndpointPage />;
+  else if (path === '/admin/evaluation') content = <EvaluationSettings />;
   else if (superAdmin && superAdminCompanyId) {
     content = (
       <SuperAdminCompanyDetail
@@ -366,8 +375,9 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
       />
     );
   }   else if (path === callUploadPage.path) content = <CallUpload />;
+  else if (path === scorecardListPage.path) content = <ScorecardList />;
   else if (devScorecard) content = <DraftScorecardPage backHref="#/calls/new" />;
-  else if (callScorecardId) content = <DraftScorecardPage key={callScorecardId} callId={callScorecardId} backHref={`#/calls/${encodeURIComponent(callScorecardId)}`} />;
+  else if (callScorecardId) content = <DraftScorecardPage key={callScorecardId} callId={callScorecardId} backHref="#/calls" canEdit={canManageCalls} />;
   else if (callId) content = <CallStatusPage key={callId} callId={callId} canEditSpeakers={session.role === 'HR'} />;
   else if (path === '/operator') content = <OperatorPage user={users.find(user => user.id === session.id)} session={session} />;
   else if (path === '/hr') content = <TeamPage users={users} />;
@@ -383,7 +393,8 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
           const isCurrent =
             path === page.path ||
             (page.path === '/super-admin/companies' && isSuperAdminRoute) ||
-            (page.path === callUploadPage.path && (Boolean(callId) || Boolean(callScorecardId) || devScorecard));
+            (page.path === scorecardListPage.path && Boolean(callScorecardId)) ||
+            (page.path === callUploadPage.path && (Boolean(callId) || devScorecard));
           return (
             <a key={page.path} href={'#' + page.path} aria-current={isCurrent ? 'page' : undefined}>
               <Icon name={page.icon} />
