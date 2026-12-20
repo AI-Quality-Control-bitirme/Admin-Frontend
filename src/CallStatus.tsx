@@ -19,9 +19,9 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : 'Çağrı durumu alınamadı.';
 }
 
-function Steps({ status }: { status: CallStatus }) {
+function Steps({ status, hasTranscript }: { status: CallStatus; hasTranscript: boolean }) {
   const failed = status.stage === 'failed';
-  const reached = failed ? 1 : stageOrder.indexOf(status.stage);
+  const reached = stageOrder.indexOf(failed ? (hasTranscript ? 'evaluating' : 'transcribing') : status.stage);
   return <ol className="stage-steps">
     {stageOrder.map((stage, index) => {
       const state = failed && index === reached
@@ -47,6 +47,7 @@ export function CallStatusPage({ callId, pollMs = statusPollMs, canEditSpeakers 
     const controller = new AbortController();
     let timer = 0;
     let delay = pollMs;
+    let transcriptLoaded = false;
     setStatus(null);
     setTranscript(null);
     setError('');
@@ -58,14 +59,16 @@ export function CallStatusPage({ callId, pollMs = statusPollMs, canEditSpeakers 
         setStatus(next);
         setWarning('');
         delay = pollMs;
-        if (next.stage === 'transcribed') {
+        const transcriptMayExist = next.stage !== 'uploaded' && next.stage !== 'transcribing';
+        if (transcriptMayExist && !transcriptLoaded) {
           const result = await fetchTranscript(callId, controller.signal);
-          // A 409 here means the transcript is still being written; keep polling.
           if (result.state === 'ready') {
             setTranscript(result.transcript);
-            return;
+            transcriptLoaded = true;
           }
-        } else if (next.isTerminal) {
+        }
+        // A completed transcription may briefly return 409 while its transcript is being saved.
+        if (next.isTerminal && (transcriptLoaded || next.stage === 'failed')) {
           return;
         }
       } catch (caught) {
@@ -115,10 +118,11 @@ export function CallStatusPage({ callId, pollMs = statusPollMs, canEditSpeakers 
           <h2 id="status-title">{status.fileName}</h2>
           <span className="stage-badge" data-stage={status.stage} role="status" aria-live="polite">{stageLabels[status.stage]}</span>
         </div>
-        <Steps status={status} />
+        <Steps status={status} hasTranscript={Boolean(transcript)} />
         {warning ? <p className="message" role="alert">{warning}</p> : null}
         {status.stage === 'failed' ? <p className="message" role="alert">
-          Transkript oluşturulamadı{status.errorMessage ? `: ${status.errorMessage}` : '.'}
+          {transcript ? 'Değerlendirme tamamlanamadı' : 'Transkript oluşturulamadı'}
+          {status.errorMessage ? `: ${status.errorMessage}` : '.'}
         </p> : null}
         <dl className="id-list">
           <div><dt>Çağrı ID</dt><dd><code>{status.callId}</code></dd></div>
