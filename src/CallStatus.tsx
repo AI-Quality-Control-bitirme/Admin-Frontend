@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Icon } from './Icon';
+import { SpeakerTranscript } from './SpeakerTranscript';
 import {
   fetchCallStatus,
   fetchTranscript,
@@ -34,7 +35,9 @@ function Steps({ status }: { status: CallStatus }) {
   </ol>;
 }
 
-export function CallStatusPage({ callId, pollMs = statusPollMs }: { callId: string; pollMs?: number }) {
+export function CallStatusPage({ callId, pollMs = statusPollMs, canEditSpeakers = false }: {
+  callId: string; pollMs?: number; canEditSpeakers?: boolean;
+}) {
   const [status, setStatus] = useState<CallStatus | null>(null);
   const [transcript, setTranscript] = useState<CallTranscript | null>(null);
   const [error, setError] = useState('');
@@ -91,7 +94,11 @@ export function CallStatusPage({ callId, pollMs = statusPollMs }: { callId: stri
       <h1>Çağrı durumu</h1>
       <p>Ses kaydının işlem aşamalarını takip edin. Sayfa otomatik olarak güncellenir.</p>
     </div>
-    <div className="back-bar"><a className="secondary compact-button" href="#/calls/new"><Icon name="arrowLeft" />Yeni yükleme</a></div>
+    <div className="back-bar">
+      <a className="secondary compact-button" href="#/calls/new"><Icon name="arrowLeft" />Yeni yükleme</a>
+      <a className="secondary compact-button" href={`#/calls/${encodeURIComponent(callId)}/scorecard`}>AI taslak skor kartı</a>
+      <a className="secondary compact-button" href="#/dev/scorecard">Demo skor kartı</a>
+    </div>
 
     {error ? <section className="panel reveal">
       <div className="state-box state-error" role="alert">
@@ -125,7 +132,8 @@ export function CallStatusPage({ callId, pollMs = statusPollMs }: { callId: stri
         {transcript
           ? <>
             {transcript.language ? <p className="muted">Dil: {transcript.language}</p> : null}
-            <p className="transcript-text">{transcript.text}</p>
+            <SpeakerTranscript key={transcript.transcriptionId} callId={callId}
+              transcript={transcript} canEdit={canEditSpeakers} />
           </>
           : status.stage === 'failed'
             ? <p className="muted">Bu çağrı için transkript yok.</p>

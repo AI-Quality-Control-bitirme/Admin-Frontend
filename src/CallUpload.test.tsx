@@ -32,7 +32,7 @@ describe('CallUpload', () => {
     const user = userEvent.setup();
     render(<CallUpload />);
 
-    await user.upload(screen.getByLabelText('MP3 dosyası'), mp3());
+    await user.upload(screen.getByLabelText('Ses dosyası'), mp3());
     await user.type(screen.getByLabelText('Harici çağrı no'), 'pbx-42');
     await user.click(screen.getByRole('button', { name: 'Yükle' }));
 
@@ -53,12 +53,34 @@ describe('CallUpload', () => {
     expect(body.has('caller_number')).toBe(false);
   });
 
-  it('rejects a non-MP3 file inline without calling the API', async () => {
+  it('uploads a WAV recorded by a phone system', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      json(201, { ...uploaded, original_filename: 'call.WAV' }),
+    );
+    const user = userEvent.setup();
+    render(<CallUpload />);
+
+    const file = new File([new Uint8Array(32)], 'call.WAV', { type: 'audio/wav' });
+    await user.upload(screen.getByLabelText('Ses dosyası'), file);
+    await user.click(screen.getByRole('button', { name: 'Yükle' }));
+
+    expect(await screen.findByRole('heading', { name: 'Kayıt yüklendi' })).toBeInTheDocument();
+    const form = fetchMock.mock.calls[0][1]?.body as FormData;
+    const audio = form.get('audio') as File;
+    expect(audio.name).toBe(file.name);
+    expect(audio.type).toBe(file.type);
+    expect(audio.size).toBe(file.size);
+  });
+
+  it('rejects an unsupported file inline without calling the API', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch');
     const user = userEvent.setup({ applyAccept: false });
     render(<CallUpload />);
 
-    await user.upload(screen.getByLabelText('MP3 dosyası'), mp3('call.wav', 32, 'audio/wav'));
+    await user.upload(
+      screen.getByLabelText('Ses dosyası'),
+      new File([new Uint8Array(32)], 'call.flac', { type: 'audio/flac' }),
+    );
 
     expect(screen.getByRole('alert')).toHaveTextContent('Yalnızca MP3');
     expect(screen.getByRole('button', { name: 'Yükle' })).toBeDisabled();
@@ -70,7 +92,7 @@ describe('CallUpload', () => {
     const user = userEvent.setup();
     render(<CallUpload />);
 
-    await user.upload(screen.getByLabelText('MP3 dosyası'), mp3('big.mp3', 1024 * 1024 + 1));
+    await user.upload(screen.getByLabelText('Ses dosyası'), mp3('big.mp3', 1024 * 1024 + 1));
 
     expect(screen.getByRole('alert')).toHaveTextContent('1 MB sınırını aşıyor');
     expect(fetchMock).not.toHaveBeenCalled();
@@ -81,7 +103,7 @@ describe('CallUpload', () => {
     const user = userEvent.setup();
     render(<CallUpload />);
 
-    await user.upload(screen.getByLabelText('MP3 dosyası'), mp3());
+    await user.upload(screen.getByLabelText('Ses dosyası'), mp3());
     await user.click(screen.getByRole('button', { name: 'Yükle' }));
 
     const alert = await screen.findByRole('alert');
@@ -95,7 +117,7 @@ describe('CallUpload', () => {
     const user = userEvent.setup();
     render(<CallUpload />);
 
-    await user.upload(screen.getByLabelText('MP3 dosyası'), mp3());
+    await user.upload(screen.getByLabelText('Ses dosyası'), mp3());
     await user.click(screen.getByRole('button', { name: 'Yükle' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Admin Service’e ulaşılamadı');
@@ -107,7 +129,7 @@ describe('CallUpload', () => {
     const user = userEvent.setup();
     render(<CallUpload />);
 
-    await user.upload(screen.getByLabelText('MP3 dosyası'), mp3());
+    await user.upload(screen.getByLabelText('Ses dosyası'), mp3());
     await user.click(screen.getByRole('button', { name: 'Yükle' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Oturum süresi doldu');

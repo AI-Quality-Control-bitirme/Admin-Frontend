@@ -1,0 +1,109 @@
+import type { CallTranscript, SpeakerRole, TranscriptSegment } from './calls';
+import fixture from './fixtures/scrum-83-draft-evaluation.json';
+
+export type CriterionEvaluation = {
+  criterion_id: string;
+  criterion_name?: string;
+  score: number | null;
+  reason: string;
+  evidence_segment_ids: string[];
+  issues?: string[];
+};
+
+export type AgentEvaluation = {
+  agent: string;
+  criteria: CriterionEvaluation[];
+  rubric_version: string;
+  prompt_version: string;
+  provider: string;
+  model: string;
+  input_tokens?: number;
+  output_tokens?: number;
+};
+
+/** Draft scorecard bundle aligned with AIP `AgentResult` (SCRUM-60) plus transcript for evidence UX. */
+export type DraftScorecard = {
+  call_id: string;
+  call_type: string | null;
+  overall_score: number | null;
+  review_required: boolean;
+  agents: AgentEvaluation[];
+  transcript: CallTranscript;
+};
+
+type FixtureSegment = {
+  segment_id: string;
+  start_ms: number;
+  end_ms: number;
+  text: string;
+  speaker: SpeakerRole;
+};
+
+type FixtureTranscript = {
+  transcription_id: string;
+  transcript_text: string;
+  language: string | null;
+  created_at: string;
+  segments: FixtureSegment[];
+};
+
+type FixturePayload = {
+  call_id: string;
+  call_type?: string;
+  overall_score?: number | null;
+  review_required?: boolean;
+  agents: AgentEvaluation[];
+  transcript: FixtureTranscript;
+};
+
+function toTranscript(body: FixtureTranscript): CallTranscript {
+  return {
+    transcriptionId: body.transcription_id,
+    text: body.transcript_text,
+    language: body.language,
+    createdAt: body.created_at,
+    segments: body.segments as TranscriptSegment[],
+  };
+}
+
+function fromFixture(raw: FixturePayload, callId?: string): DraftScorecard {
+  return {
+    call_id: callId ?? raw.call_id,
+    call_type: raw.call_type ?? null,
+    overall_score: raw.overall_score ?? null,
+    review_required: Boolean(raw.review_required),
+    agents: raw.agents,
+    transcript: toTranscript(raw.transcript),
+  };
+}
+
+const configuredSource = (import.meta.env.VITE_SCORECARD_SOURCE ?? 'mock').toLowerCase();
+
+/**
+ * Loads draft evaluation data. Mock uses the checked-in SCRUM-83 fixture; API path reserved
+ * for Admin Backend integration (same JSON shape).
+ */
+export async function loadDraftScorecard(callId?: string, signal?: AbortSignal): Promise<DraftScorecard> {
+  if (configuredSource === 'api') {
+    if (!callId) throw new Error('Çağrı kimliği gerekli.');
+    const { apiBaseUrl, authToken } = await import('./auth');
+    const token = authToken();
+    if (!token) throw new Error('Oturum gerekli.');
+    const response = await fetch(`${apiBaseUrl()}/calls/${encodeURIComponent(callId)}/evaluation/draft`, {
+      signal,
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) throw new Error('Taslak skor kartı alınamadı.');
+    const body = (await response.json()) as FixturePayload;
+    return fromFixture(body, callId);
+  }
+  void signal;
+  return fromFixture(fixture as FixturePayload, callId);
+}
+
+export const mockFixturePath = 'src/fixtures/scrum-83-draft-evaluation.json';
+
+export const agentTitles: Record<string, string> = {
+  communication: 'İletişim',
+  product_knowledge: 'Ürün bilgisi',
+};
