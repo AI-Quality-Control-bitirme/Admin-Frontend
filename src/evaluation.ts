@@ -83,22 +83,45 @@ const configuredSource = (import.meta.env.VITE_SCORECARD_SOURCE ?? 'mock').toLow
  * Loads draft evaluation data. Mock uses the checked-in SCRUM-83 fixture; API path reserved
  * for Admin Backend integration (same JSON shape).
  */
+async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const { apiBaseUrl, authToken } = await import('./auth');
+  const token = authToken();
+  if (!token) throw new Error('Oturum gerekli.');
+  return fetch(`${apiBaseUrl()}${path}`, {
+    ...init,
+    headers: { Authorization: `Bearer ${token}`, ...init.headers },
+  });
+}
+
 export async function loadDraftScorecard(callId?: string, signal?: AbortSignal): Promise<DraftScorecard> {
   if (configuredSource === 'api') {
     if (!callId) throw new Error('Çağrı kimliği gerekli.');
-    const { apiBaseUrl, authToken } = await import('./auth');
-    const token = authToken();
-    if (!token) throw new Error('Oturum gerekli.');
-    const response = await fetch(`${apiBaseUrl()}/calls/${encodeURIComponent(callId)}/evaluation/draft`, {
-      signal,
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const response = await apiFetch(`/calls/${encodeURIComponent(callId)}/evaluation/draft`, { signal });
     if (!response.ok) throw new Error('Taslak skor kartı alınamadı.');
     const body = (await response.json()) as FixturePayload;
     return fromFixture(body, callId);
   }
   void signal;
   return fromFixture(fixture as FixturePayload, callId);
+}
+
+export async function saveDraftScorecard(callId: string, data: DraftScorecard): Promise<DraftScorecard> {
+  const response = await apiFetch(`/calls/${encodeURIComponent(callId)}/evaluation/draft`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      agents: data.agents.map(agent => ({
+        agent: agent.agent,
+        criteria: agent.criteria.map(row => ({
+          criterion_id: row.criterion_id,
+          score: row.score,
+          reason: row.reason,
+        })),
+      })),
+    }),
+  });
+  if (!response.ok) throw new Error('Skor kartı kaydedilemedi.');
+  return fromFixture((await response.json()) as FixturePayload, callId);
 }
 
 export const mockFixturePath = 'src/fixtures/scrum-83-draft-evaluation.json';

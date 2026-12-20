@@ -13,6 +13,20 @@ export type CallStatus = {
   updatedAt: string | null;
 };
 
+export type EvaluationPhase = 'none' | 'evaluating' | 'complete' | 'failed';
+
+export type CallListItem = {
+  callId: string;
+  correlationId: string;
+  fileName: string;
+  uploadedAt: string;
+  evaluationPhase: EvaluationPhase;
+  overallScore: number | null;
+  callType: string | null;
+  scorecardReady: boolean;
+  errorMessage: string | null;
+};
+
 export type CallTranscript = {
   transcriptionId: string;
   text: string;
@@ -52,6 +66,18 @@ type ApiCallStatus = {
   updated_at: string | null;
 };
 
+type ApiCallListItem = {
+  call_id: string;
+  correlation_id: string;
+  original_filename: string;
+  uploaded_at: string;
+  evaluation_phase: EvaluationPhase;
+  overall_score: number | null;
+  call_type: string | null;
+  scorecard_ready: boolean;
+  error_message: string | null;
+};
+
 type ApiTranscript = {
   transcription_id: string;
   transcript_text: string;
@@ -70,6 +96,13 @@ export const stageLabels: Record<CallStage, string> = {
   transcribed: 'Transkript hazır',
   evaluating: 'Değerlendiriliyor',
   evaluation_complete: 'Değerlendirme tamamlandı',
+  failed: 'Başarısız',
+};
+
+export const evaluationPhaseLabels: Record<EvaluationPhase, string> = {
+  none: 'İşleniyor',
+  evaluating: 'Değerlendiriliyor',
+  complete: 'Değerlendirme tamamlandı',
   failed: 'Başarısız',
 };
 
@@ -184,6 +217,26 @@ export async function fetchCallStatus(callId: string, signal?: AbortSignal): Pro
   return toStatus((await response.json()) as ApiCallStatus);
 }
 
+function toListItem(body: ApiCallListItem): CallListItem {
+  return {
+    callId: body.call_id,
+    correlationId: body.correlation_id,
+    fileName: body.original_filename,
+    uploadedAt: body.uploaded_at,
+    evaluationPhase: body.evaluation_phase,
+    overallScore: body.overall_score,
+    callType: body.call_type,
+    scorecardReady: body.scorecard_ready,
+    errorMessage: body.error_message,
+  };
+}
+
+export async function fetchCallList(signal?: AbortSignal): Promise<CallListItem[]> {
+  const response = await request('/calls', { signal });
+  if (!response.ok) throw await toApiError(response);
+  return ((await response.json()) as ApiCallListItem[]).map(toListItem);
+}
+
 export async function fetchTranscript(callId: string, signal?: AbortSignal): Promise<TranscriptResult> {
   const response = await request(`/calls/${encodeURIComponent(callId)}/transcript`, { signal });
   if (response.status === 409) {
@@ -202,6 +255,28 @@ function toTranscript(body: ApiTranscript): CallTranscript {
     createdAt: body.created_at,
     segments: body.segments ?? [],
   };
+}
+
+export async function saveTranscriptEdits(
+  callId: string,
+  transcriptionId: string,
+  segments: Array<{ segment_id: string; speaker: SpeakerRole; text: string }>,
+): Promise<CallTranscript> {
+  const response = await request(`/calls/${encodeURIComponent(callId)}/transcript`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ transcription_id: transcriptionId, segments }),
+  });
+  if (!response.ok) throw await toApiError(response);
+  return toTranscript((await response.json()) as ApiTranscript);
+}
+
+export async function rerunEvaluation(callId: string): Promise<CallStatus> {
+  const response = await request(`/calls/${encodeURIComponent(callId)}/evaluation/rerun`, {
+    method: 'POST',
+  });
+  if (!response.ok) throw await toApiError(response);
+  return toStatus((await response.json()) as ApiCallStatus);
 }
 
 export async function saveSpeakerCorrections(

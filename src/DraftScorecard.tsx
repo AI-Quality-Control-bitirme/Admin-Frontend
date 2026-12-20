@@ -1,91 +1,72 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Icon } from './Icon';
-import { SpeakerTranscript } from './SpeakerTranscript';
-import { agentTitles, loadDraftScorecard, type AgentEvaluation, type CriterionEvaluation, type DraftScorecard } from './evaluation';
+import {
+  fetchCallStatus,
+  rerunEvaluation,
+  saveTranscriptEdits,
+  statusPollMs,
+  type SpeakerRole,
+} from './calls';
+import {
+  agentTitles,
+  loadDraftScorecard,
+  saveDraftScorecard,
+  type CriterionEvaluation,
+  type DraftScorecard,
+} from './evaluation';
 
-function formatScore(score: number | null): string {
-  if (score === null) return 'Değerlendirilemedi';
-  return `${score} / 5`;
-}
+const speakerLabels: Record<SpeakerRole, string> = {
+  representative: 'Temsilci',
+  customer: 'Müşteri',
+};
 
 function formatTime(ms: number): string {
   const seconds = Math.floor(ms / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-function segmentLabel(transcript: DraftScorecard['transcript'], segmentId: string): string {
-  const segment = transcript.segments.find(item => item.segment_id === segmentId);
-  if (!segment) return segmentId;
-  return `${formatTime(segment.start_ms)} · ${segment.text.slice(0, 42)}${segment.text.length > 42 ? '…' : ''}`;
+function cloneScorecard(data: DraftScorecard): DraftScorecard {
+  return {
+    ...data,
+    agents: data.agents.map(agent => ({
+      ...agent,
+      criteria: agent.criteria.map(row => ({ ...row })),
+    })),
+    transcript: {
+      ...data.transcript,
+      segments: data.transcript.segments.map(segment => ({ ...segment })),
+    },
+  };
 }
 
-function CriterionRow({ row, transcript, onEvidence }: {
-  row: CriterionEvaluation;
-  transcript: DraftScorecard['transcript'];
-  onEvidence: (segmentId: string) => void;
+function overallFrom(data: DraftScorecard): number | null {
+  const scores = data.agents.flatMap(agent => agent.criteria.map(row => row.score)).filter((score): score is number => score !== null);
+  if (!scores.length) return null;
+  return Math.round((100 * scores.reduce((sum, score) => sum + score, 0)) / (scores.length * 5));
+}
+
+export function DraftScorecardPage({ callId, backHref, canEdit = false }: {
+  callId?: string; backHref: string; canEdit?: boolean;
 }) {
-  const title = row.criterion_name ?? row.criterion_id;
-  return <tr>
-    <th scope="row">
-      <span className="criterion-title">{title}</span>
-      <span className="muted criterion-id">{row.criterion_id}</span>
-    </th>
-    <td><span className="score-pill" data-null={row.score === null ? 'true' : 'false'}>{formatScore(row.score)}</span></td>
-    <td>{row.reason}</td>
-    <td className="evidence-cell">
-      {row.evidence_segment_ids.length
-        ? <ul className="evidence-links">{row.evidence_segment_ids.map(id => (
-            <li key={id}>
-              <button type="button" className="link-button" onClick={() => onEvidence(id)}>
-                {segmentLabel(transcript, id)}
-              </button>
-            </li>
-          ))}</ul>
-        : <span className="muted">—</span>}
-    </td>
-  </tr>;
-}
-
-function AgentBlock({ block, transcript, onEvidence }: {
-  block: AgentEvaluation;
-  transcript: DraftScorecard['transcript'];
-  onEvidence: (segmentId: string) => void;
-}) {
-  const title = agentTitles[block.agent] ?? block.agent;
-  return <section className="agent-scorecard" aria-labelledby={`agent-${block.agent}`}>
-    <h3 id={`agent-${block.agent}`}>{title}</h3>
-    <p className="muted agent-meta">Rubric {block.rubric_version} · {block.model}</p>
-    <div className="table-wrap" tabIndex={0}>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Kriter</th>
-            <th scope="col">Puan</th>
-            <th scope="col">Gerekçe</th>
-            <th scope="col">Kanıt</th>
-          </tr>
-        </thead>
-        <tbody>
-          {block.criteria.map(row => (
-            <CriterionRow key={row.criterion_id} row={row} transcript={transcript} onEvidence={onEvidence} />
-          ))}
-        </tbody>
-      </table>
-    </div>
-  </section>;
-}
-
-export function DraftScorecardPage({ callId, backHref }: { callId?: string; backHref: string }) {
-  const [data, setData] = useState<DraftScorecard | null>(null);
+  const [saved, setSaved] = useState<DraftScorecard | null>(null);
+  const [draft, setDraft] = useState<DraftScorecard | null>(null);
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState<'save' | 'rerun' | null>(null);
+  const editable = Boolean(canEdit && callId);
 
   useEffect(() => {
     const controller = new AbortController();
-    setData(null);
+    setSaved(null);
+    setDraft(null);
     setError('');
-  void loadDraftScorecard(callId, controller.signal)
-      .then(setData)
+    setNotice('');
+    void loadDraftScorecard(callId, controller.signal)
+      .then(data => {
+        setSaved(data);
+        setDraft(cloneScorecard(data));
+      })
       .catch(caught => {
         if (!controller.signal.aborted) {
           setError(caught instanceof Error ? caught.message : 'Skor kartı yüklenemedi.');
@@ -94,44 +75,221 @@ export function DraftScorecardPage({ callId, backHref }: { callId?: string; back
     return () => controller.abort();
   }, [callId]);
 
+  const dirty = useMemo(() => JSON.stringify(saved) !== JSON.stringify(draft), [saved, draft]);
+
+  function updateCriterion(agentName: string, criterionId: string, patch: Partial<CriterionEvaluation>) {
+    setDraft(current => current && ({
+      ...current,
+      agents: current.agents.map(agent => agent.agent !== agentName ? agent : {
+        ...agent,
+        criteria: agent.criteria.map(row => row.criterion_id === criterionId ? { ...row, ...patch } : row),
+      }),
+      overall_score: null,
+    }));
+    setNotice('');
+  }
+
+  function updateSegment(segmentId: string, patch: { speaker?: SpeakerRole; text?: string }) {
+    setDraft(current => current && ({
+      ...current,
+      transcript: {
+        ...current.transcript,
+        segments: current.transcript.segments.map(segment =>
+          segment.segment_id === segmentId ? { ...segment, ...patch } : segment),
+      },
+    }));
+    setNotice('');
+  }
+
+  async function persist(): Promise<DraftScorecard> {
+    if (!callId || !draft) throw new Error('Çağrı kimliği gerekli.');
+    await saveTranscriptEdits(
+      callId,
+      draft.transcript.transcriptionId,
+      draft.transcript.segments.map(segment => ({
+        segment_id: segment.segment_id,
+        speaker: segment.speaker,
+        text: segment.text,
+      })),
+    );
+    return saveDraftScorecard(callId, { ...draft, overall_score: overallFrom(draft) });
+  }
+
+  async function save() {
+    if (!editable || !dirty || busy) return;
+    setBusy('save');
+    setError('');
+    try {
+      const next = await persist();
+      setSaved(next);
+      setDraft(cloneScorecard(next));
+      setNotice('Skor kartı kaydedildi.');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Kayıt tamamlanamadı.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function rerun() {
+    if (!editable || !callId || !draft || busy) return;
+    setBusy('rerun');
+    setError('');
+    setNotice('Transkript kaydedildi, değerlendirme yeniden çalışıyor…');
+    try {
+      await saveTranscriptEdits(
+        callId,
+        draft.transcript.transcriptionId,
+        draft.transcript.segments.map(segment => ({
+          segment_id: segment.segment_id,
+          speaker: segment.speaker,
+          text: segment.text,
+        })),
+      );
+      await rerunEvaluation(callId);
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        await new Promise(resolve => window.setTimeout(resolve, statusPollMs));
+        const status = await fetchCallStatus(callId);
+        if (status.stage === 'evaluation_complete') {
+          if (status.errorMessage) throw new Error(status.errorMessage);
+          const next = await loadDraftScorecard(callId);
+          setSaved(next);
+          setDraft(cloneScorecard(next));
+          setNotice('Yeni değerlendirme raporu hazır.');
+          return;
+        }
+        if (status.stage === 'failed') throw new Error(status.errorMessage || 'Değerlendirme tamamlanamadı.');
+      }
+      throw new Error('Değerlendirme zaman aşımına uğradı.');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Yeniden değerlendirme başarısız.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const liveScore = draft ? (dirty ? overallFrom(draft) : draft.overall_score) : null;
+
   return <>
     <div className="heading reveal">
-      <h1>AI taslak skor kartı</h1>
-      <p>Yapay zekanın ürettiği puanlar salt okunurdur; analist onayı ve yayınlama bu sprint kapsamı dışındadır.</p>
-    </div>
-    <div className="back-bar">
-      <a className="secondary compact-button" href={backHref}><Icon name="arrowLeft" />Geri</a>
+      <h1>Skor kartı</h1>
+      <p>{editable
+        ? 'Puanları doğrudan düzenleyin veya transkripti düzeltip raporu yeniden alın.'
+        : 'Yapay zekanın ürettiği puanlar salt okunurdur.'}</p>
     </div>
 
     {error ? <section className="panel reveal">
       <div className="state-box state-error" role="alert"><p>{error}</p></div>
-    </section> : !data ? <section className="panel reveal" aria-busy="true">
+    </section> : null}
+
+    {!draft ? <section className="panel reveal" aria-busy="true">
       <p className="muted">Skor kartı yükleniyor…</p>
     </section> : <>
-      <section className="panel reveal scorecard-header" aria-labelledby="scorecard-summary">
-        <div className="panel-top">
-          <h2 id="scorecard-summary">Özet</h2>
-          <span className="draft-badge" role="status">AI taslağı — onaylanmadı</span>
+      <section className="score-hero panel reveal">
+        <a className="secondary compact-button" href={backHref}><Icon name="arrowLeft" />Geri</a>
+        <div className="score-hero-main">
+          <div className={`score-orb score-orb-lg ${liveScore === null ? 'score-orb-empty' : liveScore >= 85 ? 'score-orb-high' : liveScore >= 60 ? 'score-orb-mid' : 'score-orb-low'}`}>
+            <strong>{liveScore ?? '—'}</strong>
+            <span>genel puan</span>
+          </div>
+          <div>
+            <p className="muted">Çağrı türü</p>
+            <h2>{draft.call_type || 'enquiry'}</h2>
+            <p className="muted">{draft.review_required ? 'İnceleme gerekli' : 'İnceleme gerekmiyor'}</p>
+          </div>
         </div>
-        <dl className="id-list scorecard-summary">
-          <div><dt>Çağrı ID</dt><dd><code>{data.call_id}</code></dd></div>
-          {data.call_type ? <div><dt>Çağrı türü</dt><dd>{data.call_type}</dd></div> : null}
-          <div><dt>Genel puan (0–100)</dt><dd>{data.overall_score ?? '—'}</dd></div>
-          <div><dt>İnceleme gerekli</dt><dd>{data.review_required ? 'Evet' : 'Hayır'}</dd></div>
-        </dl>
+        {editable ? <div className="score-hero-actions">
+          <button type="button" className="secondary" disabled={!dirty || Boolean(busy)} onClick={() => {
+            if (saved) setDraft(cloneScorecard(saved));
+            setNotice('');
+          }}>Vazgeç</button>
+          <button type="button" className="secondary" disabled={Boolean(busy)} onClick={() => void rerun()}>
+            {busy === 'rerun' ? 'Değerlendiriliyor…' : 'Yeniden değerlendir'}
+          </button>
+          <button type="button" className="primary" disabled={!dirty || Boolean(busy)} onClick={() => void save()}>
+            {busy === 'save' ? 'Kaydediliyor…' : 'Kaydet'}
+          </button>
+        </div> : <span className="draft-badge" role="status">AI taslağı — onaylanmadı</span>}
       </section>
+      {notice ? <p className="score-notice" role="status">{notice}</p> : null}
 
-      <div className="scorecard-review columns">
+      <div className="score-review">
         <section className="panel reveal" aria-label="Kriter puanları">
-          {data.agents.map(agent => (
-            <AgentBlock key={agent.agent} block={agent} transcript={data.transcript} onEvidence={setHighlighted} />
+          {draft.agents.map(agent => (
+            <section className="agent-scorecard" key={agent.agent} aria-labelledby={`agent-${agent.agent}`}>
+              <h3 id={`agent-${agent.agent}`}>{agentTitles[agent.agent] ?? agent.agent}</h3>
+              <p className="muted agent-meta">Rubric {agent.rubric_version} · {agent.model}</p>
+              <div className="criterion-stack">
+                {agent.criteria.map(row => (
+                  <article className="criterion-card" key={row.criterion_id}>
+                    <div className="criterion-card-top">
+                      <div>
+                        <strong>{row.criterion_name ?? row.criterion_id}</strong>
+                        <span className="muted criterion-id">{row.criterion_id}</span>
+                      </div>
+                      {editable
+                        ? <label className="score-edit">Puan
+                          <select aria-label={`${row.criterion_name ?? row.criterion_id} puanı`}
+                            value={row.score ?? ''}
+                            onChange={event => updateCriterion(agent.agent, row.criterion_id, {
+                              score: event.target.value === '' ? null : Number(event.target.value),
+                            })}>
+                            <option value="">—</option>
+                            {[0, 1, 2, 3, 4, 5].map(score => <option key={score} value={score}>{score}</option>)}
+                          </select>
+                        </label>
+                        : <span className="score-pill" data-null={row.score === null ? 'true' : 'false'}>
+                          {row.score === null ? 'Değerlendirilemedi' : `${row.score} / 5`}
+                        </span>}
+                    </div>
+                    {editable
+                      ? <textarea aria-label={`${row.criterion_name ?? row.criterion_id} gerekçesi`}
+                        value={row.reason} rows={3}
+                        onChange={event => updateCriterion(agent.agent, row.criterion_id, { reason: event.target.value })} />
+                      : <p>{row.reason}</p>}
+                    {row.evidence_segment_ids.length
+                      ? <ul className="evidence-links">{row.evidence_segment_ids.map(id => {
+                        const segment = draft.transcript.segments.find(item => item.segment_id === id);
+                        const label = segment
+                          ? `${formatTime(segment.start_ms)} · ${segment.text.slice(0, 42)}${segment.text.length > 42 ? '…' : ''}`
+                          : id;
+                        return <li key={id}>
+                          <button type="button" className="link-button" onClick={() => setHighlighted(id)}>{label}</button>
+                        </li>;
+                      })}</ul>
+                      : null}
+                  </article>
+                ))}
+              </div>
+            </section>
           ))}
         </section>
-        <section className="panel reveal" aria-labelledby="evidence-transcript-title">
+
+        <section className="panel reveal score-transcript" aria-labelledby="evidence-transcript-title">
           <h2 id="evidence-transcript-title">Transkript</h2>
-          <p className="muted">Kanıt bağlantısına tıkladığınızda ilgili bölüm vurgulanır.</p>
-          <SpeakerTranscript callId={data.call_id} transcript={data.transcript} canEdit={false}
-            highlightedSegmentId={highlighted} />
+          <p className="muted">{editable ? 'Konuşmacıyı ve metni düzeltin. Kaydet skorları da saklar; yeniden değerlendir yeni rapor üretir.' : 'Kanıt bağlantısına tıkladığınızda ilgili bölüm vurgulanır.'}</p>
+          <ol className="speaker-segments">
+            {draft.transcript.segments.map((segment, index) => (
+              <li key={segment.segment_id} data-segment-id={segment.segment_id}
+                className={`${segment.speaker}${highlighted === segment.segment_id ? ' segment-highlight' : ''}`}>
+                <div className="speaker-meta">
+                  <span className="muted">{formatTime(segment.start_ms)} – {formatTime(segment.end_ms)}</span>
+                  {editable
+                    ? <select aria-label={`${index + 1}. bölümün konuşmacısı`} value={segment.speaker}
+                      onChange={event => updateSegment(segment.segment_id, { speaker: event.target.value as SpeakerRole })}>
+                      <option value="representative">{speakerLabels.representative}</option>
+                      <option value="customer">{speakerLabels.customer}</option>
+                    </select>
+                    : <strong>{speakerLabels[segment.speaker]}</strong>}
+                </div>
+                {editable
+                  ? <textarea aria-label={`${index + 1}. bölüm metni`} value={segment.text}
+                    rows={Math.min(10, Math.max(3, Math.ceil(segment.text.length / 38)))}
+                    onChange={event => updateSegment(segment.segment_id, { text: event.target.value })} />
+                  : <p>{segment.text}</p>}
+              </li>
+            ))}
+          </ol>
         </section>
       </div>
     </>}

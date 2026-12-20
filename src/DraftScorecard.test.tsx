@@ -25,4 +25,5 @@ it('does not show score edit controls', async () => {
   await waitFor(() => expect(screen.getByText('İletişim')).toBeVisible());
   expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Kaydet' })).not.toBeInTheDocument();
 });
