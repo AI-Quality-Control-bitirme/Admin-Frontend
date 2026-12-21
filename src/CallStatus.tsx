@@ -116,6 +116,7 @@ export function CallStatusPage({ callId, pollMs = statusPollMs, canEditSpeakers 
       <section className="panel reveal" aria-labelledby="status-title">
         <div className="panel-top">
           <h2 id="status-title">{status.fileName}</h2>
+          <p>Temsilci · {status.representativeName ?? "—"}</p>
           <span className="stage-badge" data-stage={status.stage} role="status" aria-live="polite">{stageLabels[status.stage]}</span>
         </div>
         <Steps status={status} hasTranscript={Boolean(transcript)} />

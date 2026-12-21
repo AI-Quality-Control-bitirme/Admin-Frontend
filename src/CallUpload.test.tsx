@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CallUpload } from './CallUpload';
 
+vi.mock('./api', () => ({ apiFetch: async () => [{ id: 'rep-1', full_name: 'Test Operator' }] }));
+
 const uploaded = {
   call_id: '6f1c2a5e-0000-4000-8000-000000000001',
   correlation_id: '9b2d7c11-0000-4000-8000-000000000002',
@@ -27,6 +29,16 @@ describe('CallUpload', () => {
     sessionStorage.setItem('rezona-auth-token', 'token-123');
   });
 
+  it('requires an explicit representative before upload', async () => {
+    const user = userEvent.setup();
+    const request = vi.spyOn(globalThis, 'fetch');
+    render(<CallUpload />);
+    await user.upload(screen.getByLabelText('Ses dosyası'), mp3());
+    await user.click(screen.getByRole('button', { name: 'Yükle' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Temsilci seçin');
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it('uploads a valid MP3 and shows the call and correlation ids', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(201, uploaded));
     const user = userEvent.setup();
@@ -34,6 +46,7 @@ describe('CallUpload', () => {
 
     await user.upload(screen.getByLabelText('Ses dosyası'), mp3());
     await user.type(screen.getByLabelText('Harici çağrı no'), 'pbx-42');
+    await user.selectOptions(screen.getByRole('combobox'), 'rep-1');
     await user.click(screen.getByRole('button', { name: 'Yükle' }));
 
     expect(await screen.findByRole('heading', { name: 'Kayıt yüklendi' })).toBeInTheDocument();
@@ -49,6 +62,7 @@ describe('CallUpload', () => {
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer token-123');
     const body = init.body as FormData;
     expect((body.get('audio') as File).name).toBe('call-001.mp3');
+    expect(body.get('representative_id')).toBe('rep-1');
     expect(body.get('external_call_id')).toBe('pbx-42');
     expect(body.has('caller_number')).toBe(false);
   });
@@ -62,6 +76,7 @@ describe('CallUpload', () => {
 
     const file = new File([new Uint8Array(32)], 'call.WAV', { type: 'audio/wav' });
     await user.upload(screen.getByLabelText('Ses dosyası'), file);
+    await user.selectOptions(screen.getByRole('combobox'), 'rep-1');
     await user.click(screen.getByRole('button', { name: 'Yükle' }));
 
     expect(await screen.findByRole('heading', { name: 'Kayıt yüklendi' })).toBeInTheDocument();
@@ -104,6 +119,7 @@ describe('CallUpload', () => {
     render(<CallUpload />);
 
     await user.upload(screen.getByLabelText('Ses dosyası'), mp3());
+    await user.selectOptions(screen.getByRole('combobox'), 'rep-1');
     await user.click(screen.getByRole('button', { name: 'Yükle' }));
 
     const alert = await screen.findByRole('alert');
@@ -118,6 +134,7 @@ describe('CallUpload', () => {
     render(<CallUpload />);
 
     await user.upload(screen.getByLabelText('Ses dosyası'), mp3());
+    await user.selectOptions(screen.getByRole('combobox'), 'rep-1');
     await user.click(screen.getByRole('button', { name: 'Yükle' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Admin Service’e ulaşılamadı');
@@ -130,6 +147,7 @@ describe('CallUpload', () => {
     render(<CallUpload />);
 
     await user.upload(screen.getByLabelText('Ses dosyası'), mp3());
+    await user.selectOptions(screen.getByRole('combobox'), 'rep-1');
     await user.click(screen.getByRole('button', { name: 'Yükle' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Oturum süresi doldu');

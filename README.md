@@ -23,14 +23,14 @@ Vite’ın terminalde yazdığı yerel adresi açın. Üretim çıktısı için 
 | --- | --- | --- |
 | Super Admin | `#/super-admin/companies` | Kayıtlı şirket listesi, arama, şirket detayları ve şirket yöneticisi bilgileri |
 | Company Admin | `#/admin` | Şirket özeti, kullanıcılar, takımlar, HR ve Operator hesap yönetimi, çağrı yükleme |
-| HR | `#/hr` | Şirketin takım ve üye sayısı özeti, çağrı yükleme |
-| Operator | `#/operator` | Kendi profil ve takım bilgileri |
+| HR | `#/hr` | Atandığı takımın yayınlanmış çağrıları ve ortalama puanı, çağrı yükleme |
+| Operator | `#/operator` | Kendi profili, takımı ve yayınlanmış skor kartları |
 
 Oturum açan kullanıcı doğrudan rolüne ait panele yönlendirilir. `src/auth.ts` kayıt, giriş ve oturum saklamayı; `src/companies.ts` Super Admin şirket listesi ve detay API çağrılarını; `src/calls.ts` çağrı yükleme ve durum API çağrılarını yönetir. Rol ve şirket yetkileri frontend yönlendirmesine ek olarak Admin Backend tarafından da uygulanır.
 
 ## Çağrı yükleme ve işlem durumu (SCRUM-81)
 
-Company Admin ve HR kullanıcıları menüdeki **Çağrı yükle** (`#/calls/new`) ekranından MP3 veya WAV kaydı yükler. Tarayıcı dosya uzantısını, medya türünü ve `VITE_MAX_UPLOAD_MB` boyut sınırını kontrol eder. Geçersiz dosyada istek gönderilmez ve hata alanın altında gösterilir. Harici çağrı numarası, arayan ve aranan numara isteğe bağlıdır.
+Company Admin ve HR kullanıcıları menüdeki **Çağrı yükle** (`#/calls/new`) ekranından şirketlerindeki aktif bir temsilciyi seçip MP3 veya WAV kaydı yükler. Tarayıcı dosya uzantısını, medya türünü ve `VITE_MAX_UPLOAD_MB` boyut sınırını kontrol eder. Geçersiz dosyada istek gönderilmez ve hata alanın altında gösterilir. Harici çağrı numarası, arayan ve aranan numara isteğe bağlıdır.
 
 Yükleme `POST /calls` ile Admin Backend'e gider. Backend çağrıyı STT Service'e iletir ve bir `correlation_id` üretir. Başarılı yüklemede çağrı ID'si ve correlation ID ekranda gösterilir; aynı oturumdaki yüklemeler sayfanın altında listelenir.
 
@@ -44,23 +44,13 @@ etiketlerini değiştirebilir. **Rolleri kaydet** düğmesi yalnızca değişen
 etiketleri gönderir. Aynı çağrıyı yenileyerek kaydı doğrulayın. Company Admin
 hesabında aynı ekran salt okunur. Düz metin transkriptler eskisi gibi gösterilir.
 
-## AI taslak skor kartı (SCRUM-83)
+## Takımlar ve yayınlanan kartlar
 
-HR ve Company Admin kullanıcıları çağrı durum ekranından veya doğrudan `#/dev/scorecard`
-adresinden **salt okunur** AI skor kartını açabilir. Ekran SCRUM-27 kanıt modeline uygun
-şekilde kriter puanı, gerekçe ve transkript segmenti bağlantılarını gösterir; kanıt
-tıklanınca transkriptte ilgili bölüm vurgulanır. Üst bantta **AI taslağı — onaylanmadı**
-etiketi bulunur; puan düzenleme veya kabul akışı yoktur.
+Company Admin, Takımlar ekranından takım oluşturur. Kullanıcılar ekranında yeni hesaba parola, rol ve takım tanımlar. Üyelik sonradan düzenlenebilir. Kullanıcı, takım ve şirket kayıtları Admin API üzerinden okunur.
 
-Varsayılan veri kaynağı kontrol deposundaki mock JSON dosyasıdır:
+`#/calls/<çağrı-id>/scorecard` her zaman gerçek taslağı getirir. HR ve Company Admin bu taslağı düzenleyebilir. Company Admin kaydedilen sürümü **Onayla ve yayınla** ile bir kez yayınlayabilir. Sonraki taslak düzenlemeleri yayınlanmış kopyayı değiştirmez. HR raporları mevcut takım üyeliğine göre hesaplanır.
 
-`src/fixtures/scrum-83-draft-evaluation.json`
-
-Canlı API için `.env` içinde `VITE_SCORECARD_SOURCE=api` ayarlayın; Admin Backend aynı
-JSON şeklinde `GET /calls/{id}/evaluation/draft` döndürmelidir (AIP `AgentResult` /
-SCRUM-60 ile uyumlu).
-
-Çağrıya özel rota: `#/calls/<çağrı-id>/scorecard`
+Yalnızca geliştirme önizlemesi `#/dev/scorecard`, `VITE_SCORECARD_SOURCE=mock` ile örnek veri kullanabilir.
 
 ## Testler
 

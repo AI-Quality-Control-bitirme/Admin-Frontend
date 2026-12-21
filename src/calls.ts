@@ -6,6 +6,7 @@ export type CallStatus = {
   callId: string;
   correlationId: string;
   fileName: string;
+  representativeName?: string | null;
   stage: CallStage;
   isTerminal: boolean;
   errorMessage: string | null;
@@ -19,6 +20,7 @@ export type CallListItem = {
   callId: string;
   correlationId: string;
   fileName: string;
+  representativeName?: string | null;
   uploadedAt: string;
   evaluationPhase: EvaluationPhase;
   overallScore: number | null;
@@ -50,6 +52,7 @@ export type TranscriptResult =
   | { state: 'unavailable'; stage: CallStage; errorMessage: string | null };
 
 export type CallMetadata = {
+  representativeId: string;
   externalCallId: string;
   callerNumber: string;
   calleeNumber: string;
@@ -59,6 +62,7 @@ type ApiCallStatus = {
   call_id: string;
   correlation_id: string;
   original_filename: string;
+  representative_name?: string | null;
   stage: CallStage;
   is_terminal: boolean;
   error_message: string | null;
@@ -70,6 +74,7 @@ type ApiCallListItem = {
   call_id: string;
   correlation_id: string;
   original_filename: string;
+  representative_name?: string | null;
   uploaded_at: string;
   evaluation_phase: EvaluationPhase;
   overall_score: number | null;
@@ -192,6 +197,7 @@ function toStatus(body: ApiCallStatus): CallStatus {
     callId: body.call_id,
     correlationId: body.correlation_id,
     fileName: body.original_filename,
+    representativeName: body.representative_name,
     stage: body.stage,
     isTerminal: body.is_terminal,
     errorMessage: body.error_message,
@@ -202,6 +208,7 @@ function toStatus(body: ApiCallStatus): CallStatus {
 
 export async function uploadCall(file: File, metadata: CallMetadata): Promise<CallStatus> {
   const form = new FormData();
+  form.append('representative_id', metadata.representativeId);
   form.append('audio', file, file.name);
   if (metadata.externalCallId.trim()) form.append('external_call_id', metadata.externalCallId.trim());
   if (metadata.callerNumber.trim()) form.append('caller_number', metadata.callerNumber.trim());
@@ -222,6 +229,7 @@ function toListItem(body: ApiCallListItem): CallListItem {
     callId: body.call_id,
     correlationId: body.correlation_id,
     fileName: body.original_filename,
+    representativeName: body.representative_name,
     uploadedAt: body.uploaded_at,
     evaluationPhase: body.evaluation_phase,
     overallScore: body.overall_score,
@@ -300,7 +308,7 @@ export function isTransient(error: unknown): boolean {
 
 const recentKey = 'rezona-recent-calls';
 
-export type RecentCall = { callId: string; correlationId: string; fileName: string; uploadedAt: string };
+export type RecentCall = { callId: string; correlationId: string; fileName: string; representativeName?: string | null; uploadedAt: string };
 
 export function recentCalls(): RecentCall[] {
   try {
@@ -316,6 +324,7 @@ export function rememberCall(status: CallStatus): RecentCall[] {
     callId: status.callId,
     correlationId: status.correlationId,
     fileName: status.fileName,
+    representativeName: status.representativeName,
     uploadedAt: status.uploadedAt,
   };
   const next = [entry, ...recentCalls().filter(item => item.callId !== entry.callId)].slice(0, 10);

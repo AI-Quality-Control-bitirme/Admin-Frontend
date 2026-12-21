@@ -1,0 +1,74 @@
+import { DraftScorecardPage } from './DraftScorecard';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, it, vi } from 'vitest';
+import { MyCards, TeamReport } from './Reports';
+import { fetchCompanies } from './companies';
+import { companyUsers } from './users';
+
+const response = (data: unknown) => new Response(JSON.stringify(data));
+const team = { id: 'team-1', name: 'Support' };
+const row = { call_id: 'call-1', file_name: 'sales.wav', score: 90, representative_name: 'Alex', published_at: '2026-12-20' };
+
+it('uses authenticated registered companies and never substitutes demo data', async () => {
+  sessionStorage.setItem('rezona-auth-token', 'session');
+  const fetch = vi.spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(response([{ id: '1', name: 'Registered', user_count: 1, admin: null }]))
+    .mockResolvedValueOnce(response([]))
+    .mockRejectedValueOnce(new Error('offline'));
+  expect(await fetchCompanies()).toMatchObject([{ name: 'Registered', userCount: 1 }]);
+  expect(fetch.mock.calls[0][0]).toBe('http://admin.test/companies');
+  expect(new Headers(fetch.mock.calls[0][1]?.headers).get('Authorization')).toBe('Bearer session');
+  expect(await fetchCompanies()).toEqual([]);
+  await expect(fetchCompanies()).rejects.toThrow();
+});
+
+it('posts a password on creation and reloads membership from the directory', async () => {
+  const fetch = vi.spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(response({ id: 'u' }))
+    .mockResolvedValueOnce(response([team]))
+    .mockResolvedValueOnce(response([{ id: 'u', full_name: 'Alex', team_id: team.id, role: 'operator' }]));
+  await companyUsers.save({ name: 'Alex', email: 'alex@example.com', role: 'Operator',
+    password: 'test-password', active: true, team: team.name }, [team]);
+  expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toMatchObject({
+    team_id: team.id, password: 'test-password', role: 'operator',
+  });
+  const result = await companyUsers.list(new AbortController().signal);
+  expect(result.users).toMatchObject([{ team: team.name, role: 'Operator' }]);
+});
+
+it('requests only published personal scorecards and opens the selected result', async () => {
+  const fetch = vi.spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(response([row]))
+    .mockResolvedValueOnce(response({ overall_score: 90, agents: [
+      { agent: 'Sales', criteria: [{ criterion_id: 'A', criterion_name: 'Intro', score: 5, reason: 'Clear greeting' }] },
+    ] }));
+  render(<MyCards />);
+  await userEvent.click(await screen.findByRole('button', { name: 'sales.wav' }));
+  expect(await screen.findByText('Clear greeting')).toBeInTheDocument();
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    'http://admin.test/me/scorecards', 'http://admin.test/me/scorecards/call-1',
+  ]);
+});
+
+it('renders team results from the assigned team report', async () => {
+  const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response({ calls: [row], average_score: 90 }));
+  render(<TeamReport team={team} />);
+  expect(await screen.findByText(/Ortalama puan 90/)).toBeInTheDocument();
+  expect(screen.getByText('sales.wav')).toBeInTheDocument();
+  expect(fetch.mock.calls[0][0]).toBe('http://admin.test/teams/team-1/report');
+});
+
+it('approves the actual reviewed version for a real call', async () => {
+  sessionStorage.setItem('rezona-auth-token', 'session');
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  const fetch = vi.spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(response({ version: 'v1', overall_score: 90, agents: [],
+      transcript: { segments: [], transcription_id: 'tx' } }))
+    .mockResolvedValueOnce(response({ published: true }));
+  render(<DraftScorecardPage callId="call-1" backHref="#" canEdit canPublish />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Onayla ve yayınla' }));
+  expect(await screen.findByRole('button', { name: 'Yayınlandı' })).toBeDisabled();
+  expect(fetch.mock.calls[1][0]).toBe('http://admin.test/calls/call-1/evaluation/publish?version=v1');
+  expect(fetch.mock.calls[1][1]?.method).toBe('POST');
+});
