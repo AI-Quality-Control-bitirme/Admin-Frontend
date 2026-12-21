@@ -1,3 +1,4 @@
+import { apiFetch } from './api';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from './Icon';
 import {
@@ -45,15 +46,28 @@ function overallFrom(data: DraftScorecard): number | null {
   return Math.round((100 * scores.reduce((sum, score) => sum + score, 0)) / (scores.length * 5));
 }
 
-export function DraftScorecardPage({ callId, backHref, canEdit = false }: {
-  callId?: string; backHref: string; canEdit?: boolean;
+export function DraftScorecardPage({ callId, backHref, canEdit = false, canPublish = false }: {
+  callId?: string; backHref: string; canEdit?: boolean; canPublish?: boolean;
 }) {
   const [saved, setSaved] = useState<DraftScorecard | null>(null);
   const [draft, setDraft] = useState<DraftScorecard | null>(null);
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [busy, setBusy] = useState<'save' | 'rerun' | null>(null);
+  const [busy, setBusy] = useState<'save' | 'publish' | 'rerun' | null>(null);
+  const [published, setPublished] = useState(false);
+  async function publish() {
+    if (!callId || !draft?.version || !window.confirm('Kaydedilen kart temsilci ve takım raporuna açılacak. Yayınlansın mı?')) return;
+    setBusy('publish');
+    setError('');
+    try {
+      await apiFetch('/calls/' + encodeURIComponent(callId) + '/evaluation/publish?version=' + encodeURIComponent(draft.version), { method: 'POST' });
+      setPublished(true);
+      setNotice('Skor kartı yayınlandı.');
+    } catch (cause) {
+      setNotice(cause instanceof Error ? cause.message : 'Yayınlanamadı.');
+    } finally { setBusy(null); }
+  }
   const editable = Boolean(canEdit && callId);
 
   useEffect(() => {
@@ -64,6 +78,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false }: {
     setNotice('');
     void loadDraftScorecard(callId, controller.signal)
       .then(data => {
+        setPublished(Boolean(data.published));
         setSaved(data);
         setDraft(cloneScorecard(data));
       })
@@ -199,6 +214,8 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false }: {
           </div>
         </div>
         {editable ? <div className="score-hero-actions">
+          {canPublish && <button type="button" className="secondary" disabled={!draft.version || published || dirty || Boolean(busy)}
+            onClick={() => void publish()}>{published ? 'Yayınlandı' : 'Onayla ve yayınla'}</button>}
           <button type="button" className="secondary" disabled={!dirty || Boolean(busy)} onClick={() => {
             if (saved) setDraft(cloneScorecard(saved));
             setNotice('');

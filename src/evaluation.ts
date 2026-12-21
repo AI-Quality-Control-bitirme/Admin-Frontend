@@ -23,6 +23,8 @@ export type AgentEvaluation = {
 
 /** Draft scorecard bundle aligned with AIP `AgentResult` (SCRUM-60) plus transcript for evidence UX. */
 export type DraftScorecard = {
+  version?: string;
+  published?: boolean;
   call_id: string;
   call_type: string | null;
   overall_score: number | null;
@@ -48,6 +50,8 @@ type FixtureTranscript = {
 };
 
 type FixturePayload = {
+  version?: string;
+  published?: boolean;
   call_id: string;
   call_type?: string;
   overall_score?: number | null;
@@ -68,6 +72,8 @@ function toTranscript(body: FixtureTranscript): CallTranscript {
 
 function fromFixture(raw: FixturePayload, callId?: string): DraftScorecard {
   return {
+    version: raw.version,
+    published: raw.published,
     call_id: callId ?? raw.call_id,
     call_type: raw.call_type ?? null,
     overall_score: raw.overall_score ?? null,
@@ -79,10 +85,7 @@ function fromFixture(raw: FixturePayload, callId?: string): DraftScorecard {
 
 const configuredSource = (import.meta.env.VITE_SCORECARD_SOURCE ?? 'mock').toLowerCase();
 
-/**
- * Loads draft evaluation data. Mock uses the checked-in SCRUM-83 fixture; API path reserved
- * for Admin Backend integration (same JSON shape).
- */
+/** Only the standalone development preview may use the fixture. */
 async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const { apiBaseUrl, authToken } = await import('./auth');
   const token = authToken();
@@ -94,7 +97,7 @@ async function apiFetch(path: string, init: RequestInit = {}): Promise<Response>
 }
 
 export async function loadDraftScorecard(callId?: string, signal?: AbortSignal): Promise<DraftScorecard> {
-  if (configuredSource === 'api') {
+  if (callId || configuredSource === 'api') {
     if (!callId) throw new Error('Çağrı kimliği gerekli.');
     const response = await apiFetch(`/calls/${encodeURIComponent(callId)}/evaluation/draft`, { signal });
     if (!response.ok) throw new Error('Taslak skor kartı alınamadı.');

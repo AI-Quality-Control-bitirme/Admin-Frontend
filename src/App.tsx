@@ -3,7 +3,8 @@ import { Brand, Icon, type IconName } from './Icon';
 import { UserEditor } from './UserEditor';
 import { SignIn } from './SignIn';
 import { SuperAdminCompanyDetail, SuperAdminCompanyList } from './SuperAdminCompanies';
-import { type DemoOverride } from './companies';
+import { apiFetch } from './api';
+import { MyCards, TeamReport } from './Reports';
 import { restoreSession, signOut, type Session } from './auth';
 import { CallUpload } from './CallUpload';
 import { CallStatusPage } from './CallStatus';
@@ -12,7 +13,7 @@ import { forgetRecentCalls } from './calls';
 import { EvaluationSettings } from './EvaluationSettings';
 import { HotelEndpointPage } from './HotelEndpoint';
 import { ScorecardList } from './ScorecardList';
-import { assignableRoles, company, companyUsers, teams, type Role, type User, type UserFields } from './users';
+import { assignableRoles, companyUsers, type Team, type Role, type User, type UserFields } from './users';
 
 const pages = [
   { path: '/admin', icon: 'home', label: 'Genel Bakış' },
@@ -104,8 +105,8 @@ function Metric({ icon, label, value, target, index }: {
   </a>;
 }
 
-type UserViewProps = { users: User[]; onNew: () => void; onEdit: (user: User) => void };
-function Overview({ users, onNew, onEdit }: UserViewProps) {
+type UserViewProps = { teams: string[]; users: User[]; onNew: () => void; onEdit: (user: User) => void };
+function Overview({ teams, users, onNew, onEdit }: UserViewProps) {
   const activeUsers = users.filter(user => user.active);
   const assigned = activeUsers.filter(user => user.team);
   return <>
@@ -135,7 +136,7 @@ function Overview({ users, onNew, onEdit }: UserViewProps) {
   </>;
 }
 
-function Directory({ users, onNew, onEdit, params }: UserViewProps & { params: URLSearchParams }) {
+function Directory({ teams, users, onNew, onEdit, params }: UserViewProps & { params: URLSearchParams }) {
   const [query, setQuery] = useState('');
   const [role, setRole] = useState('');
   const [team, setTeam] = useState(params.get('team') ?? '');
@@ -170,15 +171,35 @@ function Directory({ users, onNew, onEdit, params }: UserViewProps & { params: U
   </>;
 }
 
-function TeamPage({ users, membershipLinks = false }: { users: User[]; membershipLinks?: boolean }) {
+function TeamPage({ users, teams, refresh }: { users: User[]; teams: string[]; refresh: () => void }) {
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   return <>
     <Heading title="Takımlar" description="Şirket takımlarını ve üyelerini görüntüleyin." />
+    <form className="panel upload-form" onSubmit={async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      setError('');
+      setSaving(true);
+      try {
+        await apiFetch('/teams', { method: 'POST', body: JSON.stringify({ name: new FormData(form).get('name') }) });
+        form.reset();
+        refresh();
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : 'Takım oluşturulamadı.');
+      } finally { setSaving(false); }
+    }}>
+      <label>Takım adı<input name="name" required maxLength={100} /></label>
+      <button className="primary" disabled={saving}>Takım oluştur</button>
+      {error && <p role="alert">{error}</p>}
+    </form>
+    <p>Üyeleri Kullanıcılar sayfasından düzenleyerek takıma ekleyebilirsiniz.</p>
     <div className="team-grid">{teams.map((team, i) => {
       const members = users.filter(user => user.team === team);
       const activeCount = members.filter(user => user.active).length;
       return <section className="panel reveal" key={team} style={delay(i * 65)}>
         <h2>{team}</h2><p>{members.length} üye · {activeCount} aktif</p>
-        {membershipLinks ? <a className="secondary" href={userUrl({ team })}>Üyeleri görüntüle</a> : null}
+        <a className="secondary" href={userUrl({ team })}>Üyeleri görüntüle</a>
       </section>;
     })}</div>
   </>;
@@ -189,7 +210,7 @@ function Toolbar({ waiting, session, onSignOut }: { waiting: number; session: Se
   const [seen, setSeen] = useState(false);
   const area = useRef<HTMLDivElement>(null);
   const admin = session.role === 'Company Admin';
-  const scopeLabel = session.role === 'Super Admin' ? 'Platform' : (session.companyName || company.name);
+  const scopeLabel = session.role === 'Super Admin' ? 'Platform' : (session.companyName || '—');
   useEffect(() => {
     function close() { setOpen(null); }
     function outside(event: PointerEvent) {
@@ -237,7 +258,7 @@ function AccessDenied({ home }: { home: string }) {
   </>;
 }
 
-function OperatorPage({ user, session }: { user: User | undefined; session: Session }) {
+function OperatorPage({ team, session }: { team?: string; session: Session }) {
   return <>
     <Heading title="Hesabım" description="Kendi hesap ve takım bilgilerini görüntüle." />
     <section className="panel profile-panel reveal">
@@ -245,10 +266,11 @@ function OperatorPage({ user, session }: { user: User | undefined; session: Sess
       <dl>
         <div><dt>E-posta</dt><dd>{session.email}</dd></div>
         <div><dt>Rol</dt><dd>{session.role}</dd></div>
-        <div><dt>Takım</dt><dd>{user?.team || 'Atama bekliyor'}</dd></div>
-        <div><dt>Şirket</dt><dd>{session.companyName || company.name}</dd></div>
+        <div><dt>Takım</dt><dd>{team || 'Atama bekliyor'}</dd></div>
+        <div><dt>Şirket</dt><dd>{session.companyName || '—'}</dd></div>
       </dl>
     </section>
+    <MyCards />
   </>;
 }
 
@@ -259,20 +281,35 @@ const roleHome: Record<Role, string> = {
   Operator: '/operator',
 };
 
-function parseDemoOverride(params: URLSearchParams): DemoOverride {
-  const value = params.get('state');
-  if (value === 'empty' || value === 'error') return value;
-  return null;
-}
-
 function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => void }) {
   const [hash, setHash] = useState(() => location.hash);
-  const [users, setUsers] = useState(() => (session.companyId ? companyUsers.list(session.companyId) : []));
+  const [users, setUsers] = useState<User[]>([]);
+  const [groups, setGroups] = useState<Team[]>([]);
+  const [revision, setRevision] = useState(0);
+  const [loadError, setLoadError] = useState('');
+  const teams = groups.map(team => team.name);
+  const refresh = () => setRevision(value => value + 1);
   const [editor, setEditor] = useState<User | 'new' | null>(null);
   const [notice, setNotice] = useState('');
   const home = roleHome[session.role];
   const admin = session.role === 'Company Admin';
   const superAdmin = session.role === 'Super Admin';
+  useEffect(() => {
+    if (superAdmin) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setLoadError('');
+    const request = admin ? companyUsers.list(signal)
+      : apiFetch<Team[]>('/teams', { signal }).then(teams => ({ teams, users: [] }));
+    request.then(result => {
+      if (!signal.aborted) {
+        setGroups(result.teams);
+        setUsers(result.users);
+      }
+    }).catch(error => { if (!signal.aborted) setLoadError(error.message); });
+    return () => controller.abort();
+  }, [admin, superAdmin, revision, hash]);
+
   const canManageCalls = admin || session.role === 'HR';
 
   useEffect(() => {
@@ -341,13 +378,13 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
     Boolean(callScorecardId) ||
     (canManageCalls && path === scorecardListPage.path);
 
-  const viewProps: UserViewProps = { users, onNew: () => setEditor('new'), onEdit: setEditor };
-  function save(fields: UserFields, id?: string) {
+  const viewProps: UserViewProps = { teams, users, onNew: () => setEditor('new'), onEdit: setEditor };
+  async function save(fields: UserFields, id?: string) {
     if (!admin) return;
-    const { persisted } = companyUsers.save(session.companyId, fields, id);
-    setUsers(companyUsers.list(session.companyId));
+    await companyUsers.save(fields, groups, id);
+    refresh();
     setEditor(null);
-    setNotice(persisted ? (id ? 'Kullanıcı güncellendi.' : 'Yeni kullanıcı eklendi.') : 'Değişiklik yalnızca bu oturumda saklanıyor.');
+    setNotice(id ? 'Kullanıcı güncellendi.' : 'Yeni kullanıcı eklendi.');
   }
 
   let content;
@@ -356,33 +393,17 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
   else if (path === '/super-admin/hotel') content = <HotelEndpointPage />;
   else if (path === '/admin/evaluation') content = <EvaluationSettings />;
   else if (superAdmin && superAdminCompanyId) {
-    content = (
-      <SuperAdminCompanyDetail
-        companyId={superAdminCompanyId}
-        initialOverride={parseDemoOverride(searchParams)}
-        onClearOverride={() => {
-          location.replace(`#/super-admin/companies/${encodeURIComponent(superAdminCompanyId)}`);
-        }}
-      />
-    );
-  } else if (superAdmin) {
-    content = (
-      <SuperAdminCompanyList
-        initialOverride={parseDemoOverride(searchParams)}
-        onClearOverride={() => {
-          location.replace('#/super-admin/companies');
-        }}
-      />
-    );
-  }   else if (path === callUploadPage.path) content = <CallUpload />;
+    content = <SuperAdminCompanyDetail companyId={superAdminCompanyId} />;
+  } else if (superAdmin) content = <SuperAdminCompanyList />;
+  else if (path === callUploadPage.path) content = <CallUpload />;
   else if (path === scorecardListPage.path) content = <ScorecardList />;
   else if (devScorecard) content = <DraftScorecardPage backHref="#/calls/new" />;
-  else if (callScorecardId) content = <DraftScorecardPage key={callScorecardId} callId={callScorecardId} backHref="#/calls" canEdit={canManageCalls} />;
+  else if (callScorecardId) content = <DraftScorecardPage key={callScorecardId} callId={callScorecardId} backHref="#/calls" canEdit={canManageCalls} canPublish={admin} />;
   else if (callId) content = <CallStatusPage key={callId} callId={callId} canEditSpeakers={session.role === 'HR'} />;
-  else if (path === '/operator') content = <OperatorPage user={users.find(user => user.id === session.id)} session={session} />;
-  else if (path === '/hr') content = <TeamPage users={users} />;
+  else if (path === '/operator') content = <OperatorPage team={teams[0]} session={session} />;
+  else if (path === '/hr') content = <TeamReport key={groups[0]?.id} team={groups[0]} />;
   else if (path === '/admin/users') content = <Directory key={hash} params={searchParams} {...viewProps} />;
-  else if (path === '/admin/teams') content = <TeamPage users={users} membershipLinks />;
+  else if (path === '/admin/teams') content = <TeamPage teams={teams} users={users} refresh={refresh} />;
   else content = <Overview {...viewProps} />;
 
   return <>
@@ -406,9 +427,9 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
     </aside>
     <main className="workspace">
       <Toolbar waiting={users.filter(user => !user.team).length} session={session} onSignOut={onSignOut} />
-      <div className="route-content">{content}</div>
+      <div className="route-content">{loadError && <p role="alert">{loadError} <button onClick={refresh}>Tekrar dene</button></p>}{content}</div>
     </main>
-    {admin && editor ? <UserEditor user={editor === 'new' ? null : editor} onClose={() => setEditor(null)} onSave={save} /> : null}
+    {admin && editor ? <UserEditor teams={teams} user={editor === 'new' ? null : editor} onClose={() => setEditor(null)} onSave={save} /> : null}
     <div className="toast" role="status" aria-live="polite">{notice}</div>
   </>;
 }

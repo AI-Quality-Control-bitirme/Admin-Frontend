@@ -118,6 +118,7 @@ export function ScorecardList() {
             </div>
             <div className="score-card-body">
               <h3>{item.fileName}</h3>
+              <p>Temsilci · {item.representativeName ?? "—"}</p>
               <p>{dates.format(new Date(item.uploadedAt))}</p>
               <div className="score-card-meta">
                 <span className="stage-badge" data-stage={phaseStage(item.evaluationPhase)}>

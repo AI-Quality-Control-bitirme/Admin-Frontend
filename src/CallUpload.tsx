@@ -1,4 +1,5 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { apiFetch } from './api';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Icon } from './Icon';
 import {
   maxUploadMb,
@@ -12,13 +13,24 @@ import {
 } from './calls';
 
 const dates = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const emptyMetadata: CallMetadata = { externalCallId: '', callerNumber: '', calleeNumber: '' };
+const emptyMetadata: CallMetadata = { representativeId: '', externalCallId: '', callerNumber: '', calleeNumber: '' };
 
 export function statusUrl(callId: string): string {
   return `#/calls/${encodeURIComponent(callId)}`;
 }
 
 export function CallUpload() {
+  const [reps, setReps] = useState<{ id: string; full_name: string }[]>([]);
+  const [repError, setRepError] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    apiFetch<typeof reps>('/representatives', { signal: controller.signal })
+      .then(rows => {
+        setReps(rows);
+        if (!rows.length) setRepError('Aktif temsilci bulunamadı.');
+      }).catch(error => { if (!controller.signal.aborted) setRepError(error.message); });
+    return () => controller.abort();
+  }, []);
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState('');
   const [metadata, setMetadata] = useState(emptyMetadata);
@@ -40,6 +52,10 @@ export function CallUpload() {
     if (problem || !file) {
       setFileError(problem ?? '');
       input.current?.focus();
+      return;
+    }
+    if (!metadata.representativeId) {
+      setSubmitError('Temsilci seçin.');
       return;
     }
     setUploading(true);
@@ -72,6 +88,13 @@ export function CallUpload() {
       <section className="panel reveal" aria-labelledby="upload-title">
         <h2 id="upload-title">Ses kaydı</h2>
         <form className="upload-form" onSubmit={submit} noValidate>
+          <label>Temsilci
+            <select required disabled={uploading} {...field('representativeId')}>
+              <option value="">Temsilci seçin</option>
+              {reps.map(rep => <option key={rep.id} value={rep.id}>{rep.full_name}</option>)}
+            </select>
+          </label>
+          {repError && <p role="alert">{repError}</p>}
           <label>
             Ses dosyası
             <input
@@ -104,6 +127,7 @@ export function CallUpload() {
           <h2 id="result-title">Kayıt yüklendi</h2></div>
         <p className="muted">{uploaded.fileName} transkript işlemi için sıraya alındı.</p>
         <dl className="id-list">
+          <div><dt>Temsilci</dt><dd>{uploaded.representativeName}</dd></div>
           <div><dt>Çağrı ID</dt><dd><code>{uploaded.callId}</code></dd></div>
           <div><dt>Correlation ID</dt><dd><code>{uploaded.correlationId}</code></dd></div>
         </dl>
@@ -116,7 +140,7 @@ export function CallUpload() {
         <table>
           <thead><tr><th scope="col">Dosya</th><th scope="col">Yüklenme</th><th scope="col">Correlation ID</th><th scope="col" className="actions"><span className="sr">Durum</span></th></tr></thead>
           <tbody>{recent.map(item => <tr key={item.callId}>
-            <td>{item.fileName}</td>
+            <td>{item.fileName} · {item.representativeName ?? "—"}</td>
             <td>{dates.format(new Date(item.uploadedAt))}</td>
             <td><code>{item.correlationId}</code></td>
             <td className="actions"><a className="secondary compact-button" href={statusUrl(item.callId)}>Durum</a></td>

@@ -4,7 +4,6 @@ import {
   fetchCompanyDetail,
   type CompanyDetail,
   type CompanySummary,
-  type DemoOverride,
 } from './companies';
 import { Icon } from './Icon';
 
@@ -77,49 +76,34 @@ function ErrorState({
   );
 }
 
-export function SuperAdminCompanyList({
-  initialOverride = null,
-  onClearOverride,
-}: {
-  initialOverride?: DemoOverride;
-  onClearOverride?: () => void;
-}) {
+export function SuperAdminCompanyList() {
   const [companies, setCompanies] = useState<CompanySummary[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const [override, setOverride] = useState<DemoOverride>(initialOverride);
   const [reloadKey, setReloadKey] = useState(0);
 
-  useEffect(() => {
-    setOverride(initialOverride);
-  }, [initialOverride]);
 
   useEffect(() => {
     const controller = new AbortController();
     setStatus('loading');
     setError('');
-    fetchCompanies({ signal: controller.signal, demoOverride: override })
+    fetchCompanies({ signal: controller.signal })
       .then(list => {
         setCompanies(list);
         setStatus('ready');
       })
       .catch(cause => {
-        if (cause instanceof DOMException && cause.name === 'AbortError') return;
+        if (controller.signal.aborted) return;
         setError(cause instanceof Error ? cause.message : 'Şirketler yüklenemedi.');
         setStatus('error');
       });
     return () => controller.abort();
-  }, [override, reloadKey]);
+  }, [reloadKey]);
 
   const handleRetry = useCallback(() => {
-    if (override) {
-      setOverride(null);
-      onClearOverride?.();
-    } else {
-      setReloadKey(count => count + 1);
-    }
-  }, [override, onClearOverride]);
+    setReloadKey(count => count + 1);
+  }, []);
 
   const needle = query.trim().toLocaleLowerCase('tr-TR');
   const filtered = companies.filter(item => {
@@ -318,51 +302,34 @@ export function SuperAdminCompanyList({
   );
 }
 
-export function SuperAdminCompanyDetail({
-  companyId,
-  initialOverride = null,
-  onClearOverride,
-}: {
-  companyId: string;
-  initialOverride?: DemoOverride;
-  onClearOverride?: () => void;
-}) {
+export function SuperAdminCompanyDetail({ companyId }: { companyId: string }) {
   const [detail, setDetail] = useState<CompanyDetail | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
-  const [override, setOverride] = useState<DemoOverride>(initialOverride);
   const [reloadKey, setReloadKey] = useState(0);
 
-  useEffect(() => {
-    setOverride(initialOverride);
-  }, [initialOverride, companyId]);
 
   useEffect(() => {
     const controller = new AbortController();
     setStatus('loading');
     setError('');
     setDetail(null);
-    fetchCompanyDetail(companyId, { signal: controller.signal, demoOverride: override })
+    fetchCompanyDetail(companyId, { signal: controller.signal })
       .then(record => {
         setDetail(record);
         setStatus('ready');
       })
       .catch(cause => {
-        if (cause instanceof DOMException && cause.name === 'AbortError') return;
+        if (controller.signal.aborted) return;
         setError(cause instanceof Error ? cause.message : 'Şirket detayları yüklenemedi.');
         setStatus('error');
       });
     return () => controller.abort();
-  }, [companyId, override, reloadKey]);
+  }, [companyId, reloadKey]);
 
   const handleRetry = useCallback(() => {
-    if (override) {
-      setOverride(null);
-      onClearOverride?.();
-    } else {
-      setReloadKey(count => count + 1);
-    }
-  }, [override, onClearOverride]);
+    setReloadKey(count => count + 1);
+  }, []);
 
   if (status === 'loading') {
     return (
