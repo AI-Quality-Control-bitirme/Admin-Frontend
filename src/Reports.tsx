@@ -25,13 +25,26 @@ function PublishedDetails({ id }: { id: string }) {
   const { data, error } = useReport<Card>('/me/scorecards/' + encodeURIComponent(id));
   if (error) return <p role="alert">{error}</p>;
   if (!data) return <p>Yükleniyor…</p>;
-  return <section className="panel">
-    <h2>Genel puan · {data.overall_score}</h2>
-    {data.agents?.map(agent => <section key={agent.agent}>
+  return <section className="panel published-card">
+    <div className="published-card-top">
+      <div className={`score-orb score-orb-lg ${data.overall_score >= 85 ? 'score-orb-high' : data.overall_score >= 60 ? 'score-orb-mid' : 'score-orb-low'}`}>
+        <strong>{data.overall_score}</strong>
+        <span>genel puan</span>
+      </div>
+      <div>
+        <h2>Yayınlanan skor kartı</h2>
+        <p className="muted">Bu puanlar onaylandıktan sonra size açıldı.</p>
+      </div>
+    </div>
+    {data.agents?.map(agent => <section className="agent-scorecard" key={agent.agent}>
       <h3>{agent.agent}</h3>
-      {agent.criteria?.map(item => <p key={item.criterion_id}>
-        <strong>{item.criterion_name || item.criterion_id} · {item.score ?? '—'}</strong> {item.reason}
-      </p>)}
+      <div className="criterion-stack">{agent.criteria?.map(item => <article className="criterion-card" key={item.criterion_id}>
+        <div className="criterion-card-top">
+          <strong>{item.criterion_name || item.criterion_id}</strong>
+          <span className="score-pill" data-null={item.score === null ? 'true' : 'false'}>{item.score ?? '—'}</span>
+        </div>
+        <p>{item.reason}</p>
+      </article>)}</div>
     </section>)}
   </section>;
 }

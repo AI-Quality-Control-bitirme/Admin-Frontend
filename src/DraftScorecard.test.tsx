@@ -18,6 +18,8 @@ it('renders mock criteria and highlights transcript evidence on click', async ()
   render(<DraftScorecardPage callId={id} backHref="#" />);
 
   await waitFor(() => expect(screen.getByText(/AI taslağı/)).toBeVisible());
+  expect(screen.getByRole('tab', { name: 'Puanlar' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.queryByText('Telesekreter · Puan dışı')).not.toBeInTheDocument();
   expect(screen.getByText('Karşılama')).toBeVisible();
   expect(screen.getByText('Değerlendirilemedi')).toBeVisible();
 
@@ -32,7 +34,7 @@ it('renders mock criteria and highlights transcript evidence on click', async ()
 
 it('does not show score edit controls', async () => {
   render(<DraftScorecardPage callId={id} backHref="#" />);
-  await waitFor(() => expect(screen.getByText('İletişim')).toBeVisible());
+  await waitFor(() => expect(screen.getByRole('tab', { name: /İletişim/ })).toBeVisible());
   expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Kaydet' })).not.toBeInTheDocument();
@@ -84,18 +86,20 @@ it('explains customer errors apart from the scores', async () => {
   expect(section).toHaveTextContent('temsilcinin puanını düşürmez');
   await userEvent.click(within(section).getByRole('button', { name: /0:01 · On üç Kasım/ }));
   expect(document.querySelector('[data-segment-id="S2"]')).toHaveClass('segment-highlight');
+  await userEvent.click(screen.getByRole('tab', { name: 'Puanlar' }));
   expect(screen.getByText('Müşteri kaynaklı')).toBeVisible();
   expect(screen.getByText('Değerlendirilemedi')).toBeVisible();
 });
 
 it('shows no customer section when there is nothing to explain', async () => {
   render(<DraftScorecardPage callId={id} backHref="#" />);
-  await waitFor(() => expect(screen.getByText('İletişim')).toBeVisible());
+  await waitFor(() => expect(screen.getByRole('tab', { name: /İletişim/ })).toBeVisible());
   expect(screen.queryByText('Müşteri kaynaklı durumlar')).not.toBeInTheDocument();
 });
 
 it('marks only the segments identified by precheck and retains the transcript', async () => {
   render(<DraftScorecardPage callId={id} backHref="#" />);
+  await userEvent.click(await screen.findByRole('tab', { name: 'Transkript' }));
   const label = await screen.findByText('Telesekreter · Puan dışı');
   expect(label.closest('li')).toHaveAttribute('data-segment-id', 'seg-001');
   expect(label.closest('li')).toHaveTextContent(fixture.transcript.segments[0].text);
@@ -124,6 +128,7 @@ it('lists the OTA tool calls of the evaluation', async () => {
     transcript: { segments: [], transcription_id: 'tx' },
   })));
   render(<DraftScorecardPage callId="call-1" backHref="#" />);
+  await userEvent.click(await screen.findByRole('tab', { name: 'Kayıt' }));
 
   const section = await screen.findByRole('region', { name: 'Tool kayıtları' });
   expect(section).toHaveTextContent('get_product');
@@ -131,6 +136,8 @@ it('lists the OTA tool calls of the evaluation', async () => {
   expect(section).toHaveTextContent('Adempira İstanbul');
   expect(section).toHaveTextContent('Yanıt');
   expect(section).toHaveTextContent('Başarılı');
+  await userEvent.click(screen.getByRole('tab', { name: 'Puanlar' }));
+  await userEvent.click(screen.getByRole('tab', { name: /Ürün ve fiyat/ }));
   const criterion = screen.getByText('Kullanılan tool').closest('article');
   expect(criterion).toHaveTextContent('Kullanılan tool');
   expect(criterion).toHaveTextContent('get_product');
@@ -154,7 +161,7 @@ it('does not attach tools to a criterion that does not use them', async () => {
     transcript: { segments: [], transcription_id: 'tx' },
   })));
   render(<DraftScorecardPage callId="call-1" backHref="#" />);
-  const criterion = (await screen.findByText('Politeness and clarity')).closest('article');
+  const criterion = (await screen.findByText('Nezaket ve anlaşılırlık')).closest('article');
   expect(criterion).not.toHaveTextContent('Kullanılan tool');
 });
 
@@ -172,5 +179,32 @@ it('shows the STT spelling fix on the corrected segment', async () => {
     ] },
   })));
   render(<DraftScorecardPage callId="call-1" backHref="#" />);
+  await userEvent.click(await screen.findByRole('tab', { name: 'Transkript' }));
   expect(await screen.findByText(/STT düzeltmesi: Hatice Termal Ankara, Feyziye. → Hattuşa Termal Ankara, Feyziye./)).toBeVisible();
+});
+
+it('restores the original STT text after a spelling fix or a manual edit', async () => {
+  sessionStorage.setItem('rezona-auth-token', 'session');
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({
+    call_id: 'call-1',
+    overall_score: 80,
+    transcript_corrections: [{ segment_id: 'S1', original: 'Hatice Termal Ankara, Feyziye.', text: 'Hattuşa Termal Ankara, Feyziye.' }],
+    agents: [{ agent: 'communication', rubric_version: 'r', model: 'm', criteria: [
+      { criterion_id: 'COM1', score: 4, reason: 'Karşılama yapıldı.', evidence_segment_ids: [] },
+    ] }],
+    transcript: { transcription_id: 'tx', segments: [
+      { segment_id: 'S1', start_ms: 0, end_ms: 1000, text: 'Hattuşa Termal Ankara, Feyziye.', original_text: 'Hatice Termal Ankara, Feyziye.', speaker: 'representative' },
+    ] },
+  })));
+  render(<DraftScorecardPage callId="call-1" backHref="#" canEdit />);
+  await userEvent.click(await screen.findByRole('tab', { name: 'Transkript' }));
+  const field = await screen.findByLabelText('1. bölüm metni');
+  expect(field).toHaveValue('Hattuşa Termal Ankara, Feyziye.');
+  await userEvent.click(screen.getByRole('button', { name: '1. bölümü orijinale döndür' }));
+  expect(field).toHaveValue('Hatice Termal Ankara, Feyziye.');
+  await userEvent.clear(field);
+  await userEvent.type(field, 'Elle yazılmış metin');
+  expect(screen.getByText('Orijinal: Hatice Termal Ankara, Feyziye.')).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Tümünü orijinale döndür' }));
+  expect(field).toHaveValue('Hatice Termal Ankara, Feyziye.');
 });

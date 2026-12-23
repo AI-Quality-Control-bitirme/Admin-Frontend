@@ -77,6 +77,7 @@ type ApiSegment = {
   end_ms: number;
   text: string;
   speaker: SpeakerRole;
+  original_text?: string;
 };
 
 type ApiTranscript = {
@@ -167,6 +168,91 @@ export const agentTitles: Record<string, string> = {
   procedure: 'Prosedür',
   problem_resolution: 'Çözüm',
 };
+
+export const callTypeLabels: Record<string, string> = {
+  enquiry: 'Bilgi alma',
+  booking: 'Rezervasyon',
+  date_change: 'Tarih değişikliği',
+  cancellation: 'İptal',
+  complaint: 'Şikâyet',
+  sales: 'Satış',
+};
+
+export function callTypeLabel(value: string | null | undefined): string {
+  if (!value) return 'Tür bekleniyor';
+  return callTypeLabels[value] ?? value;
+}
+
+export function scoreTone(score: number | null): 'high' | 'mid' | 'low' | 'empty' {
+  if (score === null) return 'empty';
+  if (score >= 85) return 'high';
+  if (score >= 60) return 'mid';
+  return 'low';
+}
+
+export function weightedScore(rows: { score: number | null; weight?: number }[]): number | null {
+  let points = 0;
+  let weights = 0;
+  for (const { score, weight = 1 } of rows) {
+    if (score === null) continue;
+    points += weight * score;
+    weights += weight;
+  }
+  return weights ? Math.round((100 * points) / (weights * 5)) : null;
+}
+
+export function readableEvaluationError(message: string | null | undefined): string | null {
+  if (!message) return null;
+  try {
+    const parsed = JSON.parse(message) as { detail?: unknown };
+    if (parsed.detail === 'the company has no active agent') {
+      return 'Şirkette aktif değerlendirme ajanı yok.';
+    }
+    if (typeof parsed.detail === 'string' && parsed.detail.trim()) return parsed.detail;
+  } catch {
+    /* The API sometimes stores a plain sentence. */
+  }
+  return message;
+}
+
+export function productFromTools(toolCalls: ToolCallLog[]): string | null {
+  for (const item of toolCalls) {
+    const value = item.args.product_id ?? item.data?.product_id;
+    if (typeof value === 'string' && value.trim()) return value;
+  }
+  return null;
+}
+
+export function hotelFromTools(toolCalls: ToolCallLog[]): string | null {
+  for (const item of toolCalls) {
+    const value = item.data?.hotel_name;
+    if (typeof value === 'string' && value.trim()) return value;
+  }
+  return null;
+}
+
+export const criterionTitles: Record<string, string> = {
+  COM1: 'Karşılama',
+  COM2: 'Nezaket ve anlaşılırlık',
+  COM3: 'Kapanış',
+  PK1: 'Fiyat ve müsaitlik',
+  PK2: 'Tarife koşulları',
+  SAL1: 'Alternatif teklif',
+  SAL2: 'Uygun ek satış',
+  PRC1: 'Doğrulama ve bilgi alma',
+  PRC2: 'Zorunlu bildirimler',
+  PRC3: 'Özet ve onay',
+  RES1: 'Talebin çözülmesi',
+  RES2: 'Sonraki adım',
+};
+
+export function criterionTitle(row: { criterion_id: string; criterion_name?: string }): string {
+  return criterionTitles[row.criterion_id] ?? row.criterion_name ?? row.criterion_id;
+}
+
+export function displayScore(score: number | null): string {
+  return score === null ? '—' : String(Math.round(score));
+}
 
 const criterionTools: Record<string, string[]> = {
   COM1: ['get_hotel', 'get_product'],
