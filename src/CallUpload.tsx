@@ -112,7 +112,6 @@ export function CallUpload() {
               {...field('productId')}
             />
           </label>
-          <p className="hint">Değerlendirme toolları bu kodla çağrılır. İstanbul yılbaşı: IST-NYE. Kaz Dağları Superior: KAZ-SUP. Ankara termal: ANK-HB.</p>
           <label>
             Ses dosyası
             <input

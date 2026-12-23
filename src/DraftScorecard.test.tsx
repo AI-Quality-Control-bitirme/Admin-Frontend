@@ -145,7 +145,7 @@ it('does not attach tools to a criterion that does not use them', async () => {
     tool_calls: [{
       audit_id: 'eval-1-1', caller: 'precheck:backfill', tool: 'get_hotel',
       args: { hotel_id: 'KAZ' }, ok: true, duration_ms: 8,
-      data: { hotel_id: 'KAZ', hotel_name: 'Adempira Kaz Dağları' },
+      data: { hotel_id: 'KAZ', hotel_name: 'Kaz Dağları' },
     }],
     agents: [{ agent: 'communication', rubric_version: 'r', model: 'm', criteria: [
       { criterion_id: 'COM2', criterion_name: 'Politeness and clarity', score: 5, reason: '', evidence_segment_ids: [],
