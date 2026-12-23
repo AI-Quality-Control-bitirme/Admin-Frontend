@@ -275,6 +275,17 @@ dialog,.popover{
 .draft-badge{border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700;background:rgba(255,196,86,.18);color:#ffe6b0;border:1px solid rgba(255,196,86,.35)}
 .scorecard-review.columns{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
 .agent-scorecard+.agent-scorecard{margin-top:28px;padding-top:20px;border-top:1px solid var(--line)}
+.tool-log{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.tool-log li{padding:12px;border:1px solid var(--line);border-radius:10px}
+.tool-log-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px}
+.tool-log pre{margin:0 0 8px;white-space:pre-wrap;font-size:12px;color:var(--muted);max-height:280px;overflow:auto}
+.tool-log-label{margin:8px 0 4px;font-size:12px;font-weight:700}
+.tool-log-hotel{margin:0 0 8px;font-weight:700}
+.criterion-tools{margin-top:10px}
+.criterion-tools ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.criterion-tools li{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;font-size:13px}
+.stt-fix{margin:0 0 6px;color:#c7f6e5;font-size:13px}
+.tool-fail{border-color:rgba(255,103,123,.45)}
 .agent-scorecard h3{margin:0 0 4px;font-size:clamp(18px,2vw,24px)}
 .agent-meta{margin:0 0 12px}
 .criterion-title{display:block;font-weight:700}

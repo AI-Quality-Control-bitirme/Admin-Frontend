@@ -7,6 +7,7 @@ export type CallStatus = {
   correlationId: string;
   fileName: string;
   representativeName?: string | null;
+  productId?: string | null;
   stage: CallStage;
   isTerminal: boolean;
   errorMessage: string | null;
@@ -21,6 +22,7 @@ export type CallListItem = {
   correlationId: string;
   fileName: string;
   representativeName?: string | null;
+  productId?: string | null;
   uploadedAt: string;
   evaluationPhase: EvaluationPhase;
   overallScore: number | null;
@@ -53,16 +55,20 @@ export type TranscriptResult =
 
 export type CallMetadata = {
   representativeId: string;
+  productId: string;
   externalCallId: string;
   callerNumber: string;
   calleeNumber: string;
 };
+
+export const productIdPattern = /^[A-Z0-9]+(-[A-Z0-9]+)*$/;
 
 type ApiCallStatus = {
   call_id: string;
   correlation_id: string;
   original_filename: string;
   representative_name?: string | null;
+  product_id?: string | null;
   stage: CallStage;
   is_terminal: boolean;
   error_message: string | null;
@@ -75,6 +81,7 @@ type ApiCallListItem = {
   correlation_id: string;
   original_filename: string;
   representative_name?: string | null;
+  product_id?: string | null;
   uploaded_at: string;
   evaluation_phase: EvaluationPhase;
   overall_score: number | null;
@@ -193,6 +200,7 @@ function toStatus(body: ApiCallStatus): CallStatus {
     correlationId: body.correlation_id,
     fileName: body.original_filename,
     representativeName: body.representative_name,
+    productId: body.product_id,
     stage: body.stage,
     isTerminal: body.is_terminal,
     errorMessage: body.error_message,
@@ -204,6 +212,7 @@ function toStatus(body: ApiCallStatus): CallStatus {
 export async function uploadCall(file: File, metadata: CallMetadata): Promise<CallStatus> {
   const form = new FormData();
   form.append('representative_id', metadata.representativeId);
+  form.append('product_id', metadata.productId.trim().toUpperCase());
   form.append('audio', file, file.name);
   if (metadata.externalCallId.trim()) form.append('external_call_id', metadata.externalCallId.trim());
   if (metadata.callerNumber.trim()) form.append('caller_number', metadata.callerNumber.trim());
@@ -225,6 +234,7 @@ function toListItem(body: ApiCallListItem): CallListItem {
     correlationId: body.correlation_id,
     fileName: body.original_filename,
     representativeName: body.representative_name,
+    productId: body.product_id,
     uploadedAt: body.uploaded_at,
     evaluationPhase: body.evaluation_phase,
     overallScore: body.overall_score,

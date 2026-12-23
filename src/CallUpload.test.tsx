@@ -9,6 +9,7 @@ const uploaded = {
   call_id: '6f1c2a5e-0000-4000-8000-000000000001',
   correlation_id: '9b2d7c11-0000-4000-8000-000000000002',
   original_filename: 'call-001.mp3',
+  product_id: 'IST-NYE',
   stage: 'uploaded',
   is_terminal: false,
   error_message: null,
@@ -39,6 +40,17 @@ describe('CallUpload', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
+  it('requires a product id before upload', async () => {
+    const user = userEvent.setup();
+    const request = vi.spyOn(globalThis, 'fetch');
+    render(<CallUpload />);
+    await user.upload(screen.getByLabelText('Ses dosyası'), mp3());
+    await user.selectOptions(screen.getByRole('combobox'), 'rep-1');
+    await user.click(screen.getByRole('button', { name: 'Yükle' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Ürün kodunu yazın');
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it('uploads a valid MP3 and shows the call and correlation ids', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(201, uploaded));
     const user = userEvent.setup();
@@ -47,6 +59,7 @@ describe('CallUpload', () => {
     await user.upload(screen.getByLabelText('Ses dosyası'), mp3());
     await user.type(screen.getByLabelText('Harici çağrı no'), 'pbx-42');
     await user.selectOptions(screen.getByRole('combobox'), 'rep-1');
+    await user.type(screen.getByLabelText('Ürün kodu'), 'ist-nye');
     await user.click(screen.getByRole('button', { name: 'Yükle' }));
 
     expect(await screen.findByRole('heading', { name: 'Kayıt yüklendi' })).toBeInTheDocument();
@@ -63,6 +76,7 @@ describe('CallUpload', () => {
     const body = init.body as FormData;
     expect((body.get('audio') as File).name).toBe('call-001.mp3');
     expect(body.get('representative_id')).toBe('rep-1');
+    expect(body.get('product_id')).toBe('IST-NYE');
     expect(body.get('external_call_id')).toBe('pbx-42');
     expect(body.has('caller_number')).toBe(false);
   });
@@ -77,6 +91,7 @@ describe('CallUpload', () => {
     const file = new File([new Uint8Array(32)], 'call.WAV', { type: 'audio/wav' });
     await user.upload(screen.getByLabelText('Ses dosyası'), file);
     await user.selectOptions(screen.getByRole('combobox'), 'rep-1');
+    await user.type(screen.getByLabelText('Ürün kodu'), 'KAZ-SUP');
     await user.click(screen.getByRole('button', { name: 'Yükle' }));
 
     expect(await screen.findByRole('heading', { name: 'Kayıt yüklendi' })).toBeInTheDocument();
@@ -120,6 +135,7 @@ describe('CallUpload', () => {
 
     await user.upload(screen.getByLabelText('Ses dosyası'), mp3());
     await user.selectOptions(screen.getByRole('combobox'), 'rep-1');
+    await user.type(screen.getByLabelText('Ürün kodu'), 'IST-NYE');
     await user.click(screen.getByRole('button', { name: 'Yükle' }));
 
     const alert = await screen.findByRole('alert');
@@ -135,6 +151,7 @@ describe('CallUpload', () => {
 
     await user.upload(screen.getByLabelText('Ses dosyası'), mp3());
     await user.selectOptions(screen.getByRole('combobox'), 'rep-1');
+    await user.type(screen.getByLabelText('Ürün kodu'), 'IST-NYE');
     await user.click(screen.getByRole('button', { name: 'Yükle' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Admin Service’e ulaşılamadı');
@@ -148,6 +165,7 @@ describe('CallUpload', () => {
 
     await user.upload(screen.getByLabelText('Ses dosyası'), mp3());
     await user.selectOptions(screen.getByRole('combobox'), 'rep-1');
+    await user.type(screen.getByLabelText('Ürün kodu'), 'IST-NYE');
     await user.click(screen.getByRole('button', { name: 'Yükle' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Oturum süresi doldu');
