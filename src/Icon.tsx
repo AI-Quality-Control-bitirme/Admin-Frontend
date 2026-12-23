@@ -1,4 +1,5 @@
 const icons = {
+  report:'<path d="M3 3v18h18M8 16v-5m5 5V5m5 11V8"/>',
   home:'<path d="m2.5 10 9.5-7.5 9.5 7.5v11h-7v-7h-5v7h-7z"/>',
   users:'<path d="M16 21H2v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2zm5 0v-2a5 5 0 0 0-4-4.9M16 3.2a4 4 0 0 1 0 7.6"/><circle cx="9" cy="7" r="4"/>',
   team:'<path d="m2 7 10-5 10 5-10 5-10-5zm0 5 10 5 10-5M2 17l10 5 10-5"/>',

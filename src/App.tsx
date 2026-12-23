@@ -4,6 +4,7 @@ import { UserEditor } from './UserEditor';
 import { SignIn } from './SignIn';
 import { SuperAdminCompanyDetail, SuperAdminCompanyList } from './SuperAdminCompanies';
 import { apiFetch } from './api';
+import { PerformanceReport } from './PerformanceReport';
 import { MyCards, TeamReport } from './Reports';
 import { PasswordRecovery } from './PasswordRecovery';
 import { authToken, endSession, expiresAt, protectedFetch, restoreSession, sessionEnded, signOut, type Session } from './auth';
@@ -29,6 +30,7 @@ const superAdminPages = [
 ] as const;
 
 const callUploadPage = { path: '/calls/new', icon: 'upload', label: 'Çağrı yükle' } as const;
+const reportPage = { path: '/admin/reports', icon: 'report', label: 'Rapor' } as const;
 const scorecardListPage = { path: '/calls', icon: 'clipboardCheck', label: 'Skor kartları' } as const;
 
 const dates = new Intl.DateTimeFormat('tr-TR', { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' });
@@ -351,7 +353,7 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
   const allowedPages: ReadonlyArray<{ path: string; icon: IconName; label: string }> = superAdmin
     ? superAdminPages
     : admin
-      ? [...pages, scorecardListPage, callUploadPage]
+      ? [...pages, scorecardListPage, reportPage, callUploadPage]
       : session.role === 'HR'
         ? [{ path: home, icon: 'home', label: 'Takımlar' }, scorecardListPage, callUploadPage]
         : [{ path: home, icon: 'home', label: 'Hesabım' }];
@@ -395,8 +397,9 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
     content = <SuperAdminCompanyDetail companyId={superAdminCompanyId} />;
   } else if (superAdmin) content = <SuperAdminCompanyList />;
   else if (path === callUploadPage.path) content = <CallUpload />;
+  else if (admin && path === reportPage.path) content = <PerformanceReport users={users} teams={groups} params={searchParams} />;
   else if (path === scorecardListPage.path) content = <ScorecardList />;
-  else if (callScorecardId) content = <DraftScorecardPage key={callScorecardId} callId={callScorecardId} backHref="#/calls" canEdit={canManageCalls} canPublish={admin} />;
+  else if (callScorecardId) content = <DraftScorecardPage key={callScorecardId} callId={callScorecardId} backHref={admin && searchParams.has('report') ? '#/admin/reports?' + searchParams.toString() : '#/calls'} canEdit={canManageCalls} canPublish={admin} />;
   else if (callId) content = <CallStatusPage key={callId} callId={callId} canEditSpeakers={session.role === 'HR'} />;
   else if (path === '/operator') content = <OperatorPage team={teams[0]} session={session} />;
   else if (path === '/hr') content = <TeamReport key={groups[0]?.id} team={groups[0]} />;

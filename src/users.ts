@@ -5,7 +5,7 @@ export type AssignableRole = (typeof assignableRoles)[number];
 export type Role = AssignableRole | 'Company Admin' | 'Super Admin';
 export type Team = { id: string; name: string };
 export type UserFields = { name: string; email: string; role: AssignableRole; team: string; active: boolean; password?: string };
-export type User = Omit<UserFields, 'role' | 'password'> & { id: string; companyId: string; role: Role; date: string };
+export type User = Omit<UserFields, 'role' | 'password'> & { id: string; companyId: string; teamId?: string | null; role: Role; date: string };
 
 type ApiUser = {
   id: string; company_id: string; email: string; full_name: string; team_id: string | null;
@@ -19,7 +19,7 @@ export const companyUsers = {
       apiFetch<Team[]>('/teams', { signal }), apiFetch<ApiUser[]>('/users', { signal }),
     ]);
     const users: User[] = rows.map(row => ({
-      id: row.id, companyId: row.company_id, name: row.full_name, email: row.email,
+      id: row.id, teamId: row.team_id, companyId: row.company_id, name: row.full_name, email: row.email,
       role: labels[row.role], date: row.created_at, active: row.is_active,
       team: teams.find(team => team.id === row.team_id)?.name ?? '',
     }));

@@ -18,6 +18,7 @@ export type CallStatus = {
 export type EvaluationPhase = 'none' | 'evaluating' | 'complete' | 'failed';
 
 export type CallListItem = {
+  representativeId?: string | null;
   callId: string;
   correlationId: string;
   fileName: string;
@@ -77,6 +78,7 @@ type ApiCallStatus = {
 };
 
 type ApiCallListItem = {
+  representative_id?: string | null;
   call_id: string;
   correlation_id: string;
   original_filename: string;
@@ -230,6 +232,7 @@ export async function fetchCallStatus(callId: string, signal?: AbortSignal): Pro
 
 function toListItem(body: ApiCallListItem): CallListItem {
   return {
+    representativeId: body.representative_id,
     callId: body.call_id,
     correlationId: body.correlation_id,
     fileName: body.original_filename,
