@@ -47,6 +47,8 @@ export type TranscriptSegment = {
   end_ms: number;
   text: string;
   speaker: SpeakerRole;
+  /** Raw STT text, used to undo spelling fixes and later edits. */
+  original_text?: string;
 };
 
 export type TranscriptResult =

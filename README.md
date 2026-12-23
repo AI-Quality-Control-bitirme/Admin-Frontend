@@ -76,7 +76,7 @@ Bileşen testleri Vitest, jsdom ve Testing Library ile çalışır; `fetch` saht
 
 ## Görsel tema
 
-Giriş, şirket kaydı ve yönetim ekranları koyu cam görünümü ve duyarlı yerleşim kullanır. Arka plan fotoğrafı [Pexels'teki çağrı merkezi görselidir](https://www.pexels.com/photo/call-center-agent-working-8867267/) ve [Pexels License](https://www.pexels.com/license/) kapsamında kullanılır. Görsel yüklenemezse koyu renk katmanı arka planı okunaklı tutar.
+Giriş, şirket kaydı ve yönetim ekranları düz koyu zemin ve duyarlı yerleşim kullanır.
 
 ## SCRUM-101 · Parola ve oturum
 
