@@ -11,7 +11,7 @@ import { CallStatusPage } from './CallStatus';
 import { DraftScorecardPage } from './DraftScorecard';
 import { forgetRecentCalls } from './calls';
 import { EvaluationSettings } from './EvaluationSettings';
-import { HotelEndpointPage } from './HotelEndpoint';
+import { SharedAgentsPage } from './SharedAgents';
 import { ScorecardList } from './ScorecardList';
 import { assignableRoles, companyUsers, type Team, type Role, type User, type UserFields } from './users';
 
@@ -24,7 +24,7 @@ const pages = [
 
 const superAdminPages = [
   { path: '/super-admin/companies', icon: 'building', label: 'Şirketler' },
-  { path: '/super-admin/hotel', icon: 'list', label: 'Otel sözleşmesi' },
+  { path: '/super-admin/agents', icon: 'list', label: 'Ajanlar' },
 ] as const;
 
 const callUploadPage = { path: '/calls/new', icon: 'upload', label: 'Çağrı yükle' } as const;
@@ -390,7 +390,7 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
   let content;
   if (isSuperAdminRoute && !superAdmin) content = <AccessDenied home={home} />;
   else if (!allowed) content = <AccessDenied home={home} />;
-  else if (path === '/super-admin/hotel') content = <HotelEndpointPage />;
+  else if (path === '/super-admin/agents') content = <SharedAgentsPage />;
   else if (path === '/admin/evaluation') content = <EvaluationSettings />;
   else if (superAdmin && superAdminCompanyId) {
     content = <SuperAdminCompanyDetail companyId={superAdminCompanyId} />;

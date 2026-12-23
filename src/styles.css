@@ -277,6 +277,7 @@ dialog,.popover{
 .agent-meta{margin:0 0 12px}
 .criterion-title{display:block;font-weight:700}
 .criterion-id{display:block;font-size:12px;margin-top:2px}
+.customer-badge{display:inline-block;margin-top:6px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;background:rgba(124,168,255,.16);color:#c7dcff}
 .score-pill{display:inline-block;border-radius:8px;padding:4px 10px;font-weight:700;background:rgba(75,205,159,.18);color:#c7f6e5}
 .score-pill[data-null=true]{background:rgba(226,235,255,.12);color:var(--muted)}
 .evidence-links{list-style:none;margin:0;padding:0;display:grid;gap:6px}
@@ -349,3 +350,23 @@ button:disabled{opacity:.6;cursor:not-allowed;transform:none}
 .speaker-segments li.representative{border-color:rgba(124,168,255,.28)}
 .speaker-segments li.customer{border-color:rgba(75,205,159,.22)}
 @media(max-width:720px){.score-hero,.score-review,.score-summary,.score-card{grid-template-columns:minmax(0,1fr)}.score-hero-actions{justify-content:flex-start}.score-card{justify-items:start}}
+
+/* Agent rubric editor (SCRUM-96). */
+.criterion-form{display:grid;gap:12px}
+.criterion-form .criterion-card-top{align-items:center;margin:0}
+.criterion-form label,.prompt-field{display:grid;gap:6px;font-size:13px;color:var(--muted)}
+.criterion-form input:not([type=checkbox]),.criterion-form textarea,.prompt-field textarea{width:100%;color:var(--ink)}
+.criterion-form textarea,.prompt-field textarea{resize:vertical;line-height:1.5}
+.prompt-field{margin-top:18px}
+.prompt-field textarea{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px}
+.criterion-main{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:12px}
+.criterion-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}
+.own-badge{border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700;background:rgba(90,146,255,.23);color:#d7e5ff}
+.criterion-add{margin-top:12px}
+.criterion-form .check-label,.check-label{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:650;color:var(--ink)}
+.removed-criteria{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.removed-criteria .hint{width:100%;margin:0}
+.call-types{display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:12px}
+.ready-field{margin:20px 0}
+@media(max-width:720px){.criterion-main{grid-template-columns:minmax(0,1fr)}}
+.hint+.agent-list,.hint+.criterion-stack,.hint+.choice-list{margin-top:14px}

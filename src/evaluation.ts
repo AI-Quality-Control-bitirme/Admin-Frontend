@@ -5,10 +5,17 @@ export type CriterionEvaluation = {
   criterion_id: string;
   criterion_name?: string;
   score: number | null;
+  /** Missing on drafts from before the weights: they count as 1. */
+  weight?: number;
   reason: string;
   evidence_segment_ids: string[];
   issues?: string[];
+  /** Only the customer's own mistake would lower the score, so it is not counted. `reason` explains it. */
+  customer_error_only?: boolean;
 };
+
+/** A mistake of the customer. It explains the call and never lowers the score. */
+export type CustomerError = { description: string; evidence_segment_ids: string[] };
 
 export type AgentEvaluation = {
   agent: string;
@@ -29,6 +36,8 @@ export type DraftScorecard = {
   call_type: string | null;
   overall_score: number | null;
   review_required: boolean;
+  /** Empty on drafts from before SCRUM-98. */
+  customer_errors: CustomerError[];
   agents: AgentEvaluation[];
   transcript: CallTranscript;
 };
@@ -56,6 +65,7 @@ type FixturePayload = {
   call_type?: string;
   overall_score?: number | null;
   review_required?: boolean;
+  customer_errors?: CustomerError[];
   agents: AgentEvaluation[];
   transcript: FixtureTranscript;
 };
@@ -78,6 +88,7 @@ function fromFixture(raw: FixturePayload, callId?: string): DraftScorecard {
     call_type: raw.call_type ?? null,
     overall_score: raw.overall_score ?? null,
     review_required: Boolean(raw.review_required),
+    customer_errors: raw.customer_errors ?? [],
     agents: raw.agents,
     transcript: toTranscript(raw.transcript),
   };
@@ -131,5 +142,8 @@ export const mockFixturePath = 'src/fixtures/scrum-83-draft-evaluation.json';
 
 export const agentTitles: Record<string, string> = {
   communication: 'İletişim',
-  product_knowledge: 'Ürün bilgisi',
+  product_knowledge: 'Ürün ve fiyat',
+  sales: 'Satış',
+  procedure: 'Prosedür',
+  problem_resolution: 'Çözüm',
 };
