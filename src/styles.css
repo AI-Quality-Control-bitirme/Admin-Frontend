@@ -210,7 +210,9 @@ dialog,.popover{
 }
 .login-panel input:focus-visible{outline-color:#91b7ff}
 .auth-switch{border-top-color:rgba(225,234,255,.16)}
-.login-panel .secondary{color:#edf2ff}
+.login-panel .secondary,.login-panel .auth-switch a,.reset-link{color:#edf2ff}
+.reset-link{justify-self:end;font-size:.9rem;text-underline-offset:3px}
+.reset-link:hover,.reset-link:focus-visible{color:#bcdcff}
 .login-panel .message{color:#ffb4be}
 .login-panel button:disabled{opacity:.68}
 .metric-label{color:#d9e3f5}
