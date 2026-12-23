@@ -140,4 +140,37 @@ describe('CallStatusPage', () => {
     expect(await screen.findByText(transcript.transcript_text)).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Değerlendirme tamamlanamadı: Evaluation unavailable');
   });
+
+  it.each(['failed', 'uploaded', 'transcribing', 'transcribed', 'evaluating'])(
+    'offers no scorecard for %s', async stage => {
+      const request = vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(json(200, status(stage)))
+        .mockResolvedValueOnce(json(200, transcript));
+      render(<CallStatusPage callId={callId} />);
+      await screen.findByText('call-001.mp3');
+      expect(screen.queryByRole('link', { name: /skor kartı/i })).toBeNull();
+      expect(request.mock.calls.some(([url]) => String(url).includes('/evaluation/draft'))).toBe(false);
+    });
+
+  it.each(['ready', 'missing', 'empty', 'wrong'])('checks %s draft before linking', async kind => {
+    const draft = {
+      call_id: kind === 'wrong' ? 'other' : callId,
+      agents: kind === 'empty' ? [] : [{ criteria: [{ criterion_id: 'COM1' }] }],
+      transcript: { ...transcript, segments: [] },
+    };
+    const request = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(json(200, status('evaluation_complete')))
+      .mockResolvedValueOnce(json(200, transcript))
+      .mockResolvedValueOnce(json(kind === 'missing' ? 409 : 200, draft));
+    render(<CallStatusPage callId={callId} />);
+    await screen.findByText(transcript.transcript_text);
+    expect(request.mock.calls[2][0]).toBe('http://admin.test/calls/' + callId + '/evaluation/draft');
+    expect(screen.queryByText('Demo skor kartı')).toBeNull();
+    if (kind === 'ready') {
+      expect(await screen.findByRole('link', { name: 'AI taslak skor kartı' }))
+        .toHaveAttribute('href', '#/calls/' + callId + '/scorecard');
+    } else {
+      expect(screen.queryByRole('link', { name: /skor kartı/i })).toBeNull();
+    }
+  });
 });

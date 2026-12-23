@@ -1,11 +1,21 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { DraftScorecardPage } from './DraftScorecard';
+
+import fixture from './fixtures/scrum-83-draft-evaluation.json';
+
+const id = 'real-call';
+beforeEach(() => {
+  sessionStorage.setItem('rezona-auth-token', 'token');
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async url =>
+    String(url).endsWith('/audio') ? new Response(null, { status: 404 }) :
+      Response.json({ ...fixture, call_id: id, ivr_segment_ids: ['seg-001'] }));
+});
 
 it('renders mock criteria and highlights transcript evidence on click', async () => {
   const user = userEvent.setup();
-  render(<DraftScorecardPage backHref="#/dev/scorecard" />);
+  render(<DraftScorecardPage callId={id} backHref="#" />);
 
   await waitFor(() => expect(screen.getByText(/AI taslağı/)).toBeVisible());
   expect(screen.getByText('Karşılama')).toBeVisible();
@@ -21,7 +31,7 @@ it('renders mock criteria and highlights transcript evidence on click', async ()
 });
 
 it('does not show score edit controls', async () => {
-  render(<DraftScorecardPage backHref="#" />);
+  render(<DraftScorecardPage callId={id} backHref="#" />);
   await waitFor(() => expect(screen.getByText('İletişim')).toBeVisible());
   expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
@@ -31,7 +41,7 @@ it('does not show score edit controls', async () => {
 it('weights the live score after an edit', async () => {
   sessionStorage.setItem('rezona-auth-token', 'session');
   const row = { reason: '', evidence_segment_ids: [] };
-  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({ call_id: 'call-1',
     version: 'v1', overall_score: 100, agents: [{ agent: 'communication', rubric_version: 'r', model: 'm', criteria: [
       { ...row, criterion_id: 'COM1', criterion_name: 'Karşılama', score: 5, weight: 4 },
       { ...row, criterion_id: 'COM2', criterion_name: 'Kapanış', score: 5 },
@@ -46,19 +56,19 @@ it('weights the live score after an edit', async () => {
 
 it('shortens a long settings version', async () => {
   sessionStorage.setItem('rezona-auth-token', 'session');
-  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({
-    overall_score: null, agents: [{ agent: 'communication', rubric_version: 'ab'.repeat(32), model: 'm', criteria: [] }],
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({ call_id: 'call-1',
+    overall_score: null, agents: [{ agent: 'communication', rubric_version: 'ab'.repeat(32), model: 'm', criteria: [{criterion_id:'COM1', score:null, reason:'', evidence_segment_ids:[]}] }],
     transcript: { segments: [], transcription_id: 'tx' },
   })));
   render(<DraftScorecardPage callId="call-1" backHref="#" />);
 
-  expect(await screen.findByText('Rubric abababababab · m')).toHaveAttribute('title', 'ab'.repeat(32));
+  expect(await screen.findByText('Rubric abababababab')).toHaveAttribute('title', 'ab'.repeat(32));
 });
 
 it('explains customer errors apart from the scores', async () => {
   sessionStorage.setItem('rezona-auth-token', 'session');
   const row = { reason: 'Müşteri tarihi yanlış verdi.', evidence_segment_ids: [], score: null };
-  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({ call_id: 'call-1',
     overall_score: 100,
     customer_errors: [{ description: 'Müşteri giriş tarihini yanlış söyledi.', evidence_segment_ids: ['S2'] }],
     agents: [{ agent: 'procedure', rubric_version: 'r', model: 'm', criteria: [
@@ -79,7 +89,21 @@ it('explains customer errors apart from the scores', async () => {
 });
 
 it('shows no customer section when there is nothing to explain', async () => {
-  render(<DraftScorecardPage backHref="#" />);
+  render(<DraftScorecardPage callId={id} backHref="#" />);
   await waitFor(() => expect(screen.getByText('İletişim')).toBeVisible());
   expect(screen.queryByText('Müşteri kaynaklı durumlar')).not.toBeInTheDocument();
+});
+
+it('marks only the segments identified by precheck and retains the transcript', async () => {
+  render(<DraftScorecardPage callId={id} backHref="#" />);
+  const label = await screen.findByText('Telesekreter · Puan dışı');
+  expect(label.closest('li')).toHaveAttribute('data-segment-id', 'seg-001');
+  expect(label.closest('li')).toHaveTextContent(fixture.transcript.segments[0].text);
+});
+
+it('rejects a different call instead of showing fixture text', async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json(fixture));
+  render(<DraftScorecardPage callId={id} backHref="#" />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('kullanılabilir skor kartı yok');
+  expect(screen.queryByText('Karşılama')).not.toBeInTheDocument();
 });

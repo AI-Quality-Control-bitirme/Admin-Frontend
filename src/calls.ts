@@ -229,7 +229,7 @@ function toListItem(body: ApiCallListItem): CallListItem {
     evaluationPhase: body.evaluation_phase,
     overallScore: body.overall_score,
     callType: body.call_type,
-    scorecardReady: body.scorecard_ready,
+    scorecardReady: body.evaluation_phase === 'complete' && body.scorecard_ready,
     errorMessage: body.error_message,
   };
 }

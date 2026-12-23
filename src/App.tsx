@@ -20,7 +20,7 @@ const pages = [
   { path: '/admin', icon: 'home', label: 'Genel Bakış' },
   { path: '/admin/users', icon: 'users', label: 'Kullanıcılar' },
   { path: '/admin/teams', icon: 'team', label: 'Takımlar' },
-  { path: '/admin/evaluation', icon: 'list', label: 'Değerlendirme' },
+  { path: '/admin/evaluation', icon: 'slidersHorizontal', label: 'Değerlendirme' },
 ] as const;
 
 const superAdminPages = [
@@ -29,7 +29,7 @@ const superAdminPages = [
 ] as const;
 
 const callUploadPage = { path: '/calls/new', icon: 'upload', label: 'Çağrı yükle' } as const;
-const scorecardListPage = { path: '/calls', icon: 'list', label: 'Skor kartları' } as const;
+const scorecardListPage = { path: '/calls', icon: 'clipboardCheck', label: 'Skor kartları' } as const;
 
 const dates = new Intl.DateTimeFormat('tr-TR', { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' });
 const delay = (ms: number) => ({ '--delay': `${ms}ms` }) as CSSProperties;
@@ -361,7 +361,6 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
       ? decodeURIComponent(path.slice('/super-admin/companies/'.length))
       : null;
 
-  const devScorecard = canManageCalls && path === '/dev/scorecard';
   const callScorecardMatch = canManageCalls && path.startsWith('/calls/') && path.endsWith('/scorecard');
   const callScorecardId = callScorecardMatch
     ? decodeURIComponent(path.slice('/calls/'.length).replace(/\/scorecard$/, ''))
@@ -375,7 +374,6 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
     allowedPages.some(page => page.path === path) ||
     Boolean(superAdmin && (path === '/super-admin' || superAdminCompanyId)) ||
     Boolean(callId) ||
-    devScorecard ||
     Boolean(callScorecardId) ||
     (canManageCalls && path === scorecardListPage.path);
 
@@ -398,7 +396,6 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
   } else if (superAdmin) content = <SuperAdminCompanyList />;
   else if (path === callUploadPage.path) content = <CallUpload />;
   else if (path === scorecardListPage.path) content = <ScorecardList />;
-  else if (devScorecard) content = <DraftScorecardPage backHref="#/calls/new" />;
   else if (callScorecardId) content = <DraftScorecardPage key={callScorecardId} callId={callScorecardId} backHref="#/calls" canEdit={canManageCalls} canPublish={admin} />;
   else if (callId) content = <CallStatusPage key={callId} callId={callId} canEditSpeakers={session.role === 'HR'} />;
   else if (path === '/operator') content = <OperatorPage team={teams[0]} session={session} />;
@@ -416,7 +413,7 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
             path === page.path ||
             (page.path === '/super-admin/companies' && isSuperAdminRoute) ||
             (page.path === scorecardListPage.path && Boolean(callScorecardId)) ||
-            (page.path === callUploadPage.path && (Boolean(callId) || devScorecard));
+            (page.path === callUploadPage.path && Boolean(callId));
           return (
             <a key={page.path} href={'#' + page.path} aria-current={isCurrent ? 'page' : undefined}>
               <Icon name={page.icon} />

@@ -50,7 +50,12 @@ Company Admin, Takımlar ekranından takım oluşturur. Kullanıcılar ekranınd
 
 `#/calls/<çağrı-id>/scorecard` her zaman gerçek taslağı getirir. HR ve Company Admin bu taslağı düzenleyebilir. Company Admin kaydedilen sürümü **Onayla ve yayınla** ile bir kez yayınlayabilir. Sonraki taslak düzenlemeleri yayınlanmış kopyayı değiştirmez. HR raporları mevcut takım üyeliğine göre hesaplanır.
 
-Yalnızca geliştirme önizlemesi `#/dev/scorecard`, `VITE_SCORECARD_SOURCE=mock` ile örnek veri kullanabilir.
+## AI taslak skor kartı (SCRUM-106)
+
+HR ve şirket yöneticileri, değerlendirmesi tamamlanan çağrının kartını
+`#/calls/<çağrı-id>/scorecard` adresinde açabilir. Panel yalnızca
+`GET /calls/{id}/evaluation/draft` yanıtındaki ilgili çağrıya ait kartı gösterir.
+Başarısız veya henüz sonucu bulunmayan çağrılarda durum ekranı kullanılabilir.
 
 ## Ajan ve rubric ayarları (SCRUM-96)
 

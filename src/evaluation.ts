@@ -1,6 +1,5 @@
 import { protectedFetch as apiFetch } from './auth';
 import type { CallTranscript, SpeakerRole, TranscriptSegment } from './calls';
-import fixture from './fixtures/scrum-83-draft-evaluation.json';
 
 export type CriterionEvaluation = {
   criterion_id: string;
@@ -34,6 +33,7 @@ export type DraftScorecard = {
   version?: string;
   published?: boolean;
   call_id: string;
+  ivr_segment_ids?: string[];
   call_type: string | null;
   overall_score: number | null;
   review_required: boolean;
@@ -43,7 +43,7 @@ export type DraftScorecard = {
   transcript: CallTranscript;
 };
 
-type FixtureSegment = {
+type ApiSegment = {
   segment_id: string;
   start_ms: number;
   end_ms: number;
@@ -51,15 +51,16 @@ type FixtureSegment = {
   speaker: SpeakerRole;
 };
 
-type FixtureTranscript = {
+type ApiTranscript = {
   transcription_id: string;
   transcript_text: string;
   language: string | null;
   created_at: string;
-  segments: FixtureSegment[];
+  segments: ApiSegment[];
 };
 
-type FixturePayload = {
+type ApiPayload = {
+  ivr_segment_ids?: string[];
   version?: string;
   published?: boolean;
   call_id: string;
@@ -68,10 +69,10 @@ type FixturePayload = {
   review_required?: boolean;
   customer_errors?: CustomerError[];
   agents: AgentEvaluation[];
-  transcript: FixtureTranscript;
+  transcript: ApiTranscript;
 };
 
-function toTranscript(body: FixtureTranscript): CallTranscript {
+function toTranscript(body: ApiTranscript): CallTranscript {
   return {
     transcriptionId: body.transcription_id,
     text: body.transcript_text,
@@ -81,33 +82,30 @@ function toTranscript(body: FixtureTranscript): CallTranscript {
   };
 }
 
-function fromFixture(raw: FixturePayload, callId?: string): DraftScorecard {
+function fromApi(raw: ApiPayload, callId: string): DraftScorecard {
+  if (raw?.call_id !== callId || !Array.isArray(raw.agents) ||
+      !raw.agents.some(agent => agent?.criteria?.length) || !Array.isArray(raw.transcript?.segments)) {
+    throw new Error('Bu çağrı için kullanılabilir skor kartı yok.');
+  }
   return {
     version: raw.version,
     published: raw.published,
-    call_id: callId ?? raw.call_id,
+    call_id: raw.call_id,
     call_type: raw.call_type ?? null,
     overall_score: raw.overall_score ?? null,
     review_required: Boolean(raw.review_required),
     customer_errors: raw.customer_errors ?? [],
+    ivr_segment_ids: raw.ivr_segment_ids ?? [],
     agents: raw.agents,
     transcript: toTranscript(raw.transcript),
   };
 }
 
-const configuredSource = (import.meta.env.VITE_SCORECARD_SOURCE ?? 'mock').toLowerCase();
-
-/** Only the standalone development preview may use the fixture. */
 export async function loadDraftScorecard(callId?: string, signal?: AbortSignal): Promise<DraftScorecard> {
-  if (callId || configuredSource === 'api') {
-    if (!callId) throw new Error('Çağrı kimliği gerekli.');
-    const response = await apiFetch(`/calls/${encodeURIComponent(callId)}/evaluation/draft`, { signal });
-    if (!response.ok) throw new Error('Taslak skor kartı alınamadı.');
-    const body = (await response.json()) as FixturePayload;
-    return fromFixture(body, callId);
-  }
-  void signal;
-  return fromFixture(fixture as FixturePayload, callId);
+  if (!callId) throw new Error('Çağrı kimliği gerekli.');
+  const response = await apiFetch(`/calls/${encodeURIComponent(callId)}/evaluation/draft`, { signal });
+  if (!response.ok) throw new Error('Taslak skor kartı alınamadı.');
+  return fromApi(await response.json(), callId);
 }
 
 export async function saveDraftScorecard(callId: string, data: DraftScorecard): Promise<DraftScorecard> {
@@ -126,10 +124,9 @@ export async function saveDraftScorecard(callId: string, data: DraftScorecard): 
     }),
   });
   if (!response.ok) throw new Error('Skor kartı kaydedilemedi.');
-  return fromFixture((await response.json()) as FixturePayload, callId);
+  return fromApi((await response.json()) as ApiPayload, callId);
 }
 
-export const mockFixturePath = 'src/fixtures/scrum-83-draft-evaluation.json';
 
 export const agentTitles: Record<string, string> = {
   communication: 'İletişim',
