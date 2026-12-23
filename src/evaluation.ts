@@ -53,14 +53,33 @@ export type ToolCallLog = {
 };
 
 /** Draft scorecard bundle aligned with AIP `AgentResult` (SCRUM-60) plus transcript for evidence UX. */
+export type EvaluationVersion = {
+  number: number;
+  score: number | null;
+  created_at: string;
+  /** Somebody changed what the AI gave. */
+  edited: boolean;
+  current: boolean;
+  published: boolean;
+};
+
 export type DraftScorecard = {
   version?: string;
   published?: boolean;
+  /** Which evaluation of the call this is, from 1. */
+  version_number?: number;
+  published_version?: number | null;
+  /** What the representative sees now. */
+  published_score?: number | null;
+  /** This draft differs from the published card. */
+  unpublished_changes?: boolean;
   call_id: string;
   ivr_segment_ids?: string[];
   call_type: string | null;
   overall_score: number | null;
   review_required: boolean;
+  /** Agents that gave no answer. The score was computed without them. */
+  failed_agents: string[];
   /** Empty on drafts from before SCRUM-98. */
   customer_errors: CustomerError[];
   /** Empty on drafts evaluated before tool logs were stored. */
@@ -92,10 +111,15 @@ type ApiPayload = {
   ivr_segment_ids?: string[];
   version?: string;
   published?: boolean;
+  version_number?: number | null;
+  published_version?: number | null;
+  published_score?: number | null;
+  unpublished_changes?: boolean;
   call_id: string;
   call_type?: string;
   overall_score?: number | null;
   review_required?: boolean;
+  failed_agents?: string[];
   customer_errors?: CustomerError[];
   tool_calls?: ToolCallLog[];
   transcript_corrections?: TranscriptCorrection[];
@@ -121,10 +145,15 @@ function fromApi(raw: ApiPayload, callId: string): DraftScorecard {
   return {
     version: raw.version,
     published: raw.published,
+    version_number: raw.version_number ?? undefined,
+    published_version: raw.published_version,
+    published_score: raw.published_score,
+    unpublished_changes: raw.unpublished_changes,
     call_id: raw.call_id,
     call_type: raw.call_type ?? null,
     overall_score: raw.overall_score ?? null,
     review_required: Boolean(raw.review_required),
+    failed_agents: raw.failed_agents ?? [],
     customer_errors: raw.customer_errors ?? [],
     ivr_segment_ids: raw.ivr_segment_ids ?? [],
     tool_calls: raw.tool_calls ?? [],
@@ -141,11 +170,33 @@ export async function loadDraftScorecard(callId?: string, signal?: AbortSignal):
   return fromApi(await response.json(), callId);
 }
 
+const versionsPath = (callId: string) => `/calls/${encodeURIComponent(callId)}/evaluation/versions`;
+
+export async function loadVersions(callId: string, signal?: AbortSignal): Promise<EvaluationVersion[]> {
+  const response = await apiFetch(versionsPath(callId), { signal });
+  if (!response.ok) throw new Error('Versiyonlar alınamadı.');
+  return response.json();
+}
+
+export async function loadVersion(callId: string, number: number): Promise<DraftScorecard> {
+  const response = await apiFetch(`${versionsPath(callId)}/${number}`);
+  if (!response.ok) throw new Error('Versiyon açılamadı.');
+  return fromApi(await response.json(), callId);
+}
+
+export async function makeVersionCurrent(callId: string, number: number): Promise<DraftScorecard> {
+  const response = await apiFetch(`${versionsPath(callId)}/${number}/use`, { method: 'POST' });
+  if (response.status === 409) throw new Error('Değerlendirme sürerken versiyon değiştirilemez.');
+  if (!response.ok) throw new Error('Versiyon değiştirilemedi.');
+  return fromApi(await response.json(), callId);
+}
+
 export async function saveDraftScorecard(callId: string, data: DraftScorecard): Promise<DraftScorecard> {
   const response = await apiFetch(`/calls/${encodeURIComponent(callId)}/evaluation/draft`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
+      version_number: data.version_number,
       agents: data.agents.map(agent => ({
         agent: agent.agent,
         criteria: agent.criteria.map(row => ({

@@ -11,11 +11,15 @@ function time(ms: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-export function SpeakerTranscript({ callId, transcript, canEdit, highlightedSegmentId = null }: {
+export function SpeakerTranscript({ callId, transcript, canEdit, highlightedSegmentId = null, ivrSegmentIds = [], checking = false }: {
   callId: string;
   transcript: CallTranscript;
   canEdit: boolean;
   highlightedSegmentId?: string | null;
+  /** Automated announcements the precheck found. They have no speaker role and are not scored. */
+  ivrSegmentIds?: string[];
+  /** The evaluation has not said yet which segments are announcements, so no speaker is named. */
+  checking?: boolean;
 }) {
   const segmentRefs = useRef<Record<string, HTMLLIElement | null>>({});
   const [saved, setSaved] = useState(transcript);
@@ -59,14 +63,19 @@ export function SpeakerTranscript({ callId, transcript, canEdit, highlightedSegm
   if (!saved.segments.length) return <p className="transcript-text">{saved.text}</p>;
 
   return <>
+    {checking ? <p className="in-progress"><span className="spinner" aria-hidden="true" />
+      Konuşmacılar ve otomatik anonslar kontrol ediliyor…</p> : null}
     <ol className="speaker-segments">
       {saved.segments.map((segment, index) => (
         <li key={segment.segment_id} ref={element => { segmentRefs.current[segment.segment_id] = element; }}
           data-segment-id={segment.segment_id}
-          className={highlightedSegmentId === segment.segment_id ? 'segment-highlight' : undefined}>
+          className={[ivrSegmentIds.includes(segment.segment_id) && 'ivr', highlightedSegmentId === segment.segment_id && 'segment-highlight']
+            .filter(Boolean).join(' ') || undefined}>
           <div className="speaker-meta">
             <span className="muted">{time(segment.start_ms)} – {time(segment.end_ms)}</span>
-            {canEdit
+            {checking ? null : ivrSegmentIds.includes(segment.segment_id)
+              ? <strong className="ivr-label">Telesekreter · Puan dışı</strong>
+              : canEdit
               ? <select aria-label={`${index + 1}. bölümün konuşmacısı`}
                   disabled={saving} value={draft[segment.segment_id] ?? segment.speaker}
                   onChange={event => changeRole(segment.segment_id, event.target.value as SpeakerRole, segment.speaker)}>
@@ -79,7 +88,7 @@ export function SpeakerTranscript({ callId, transcript, canEdit, highlightedSegm
         </li>
       ))}
     </ol>
-    {canEdit ? <button type="button" className="primary"
+    {canEdit && !checking ? <button type="button" className="primary"
         disabled={saving || !Object.keys(draft).length} onClick={() => void save()}>
         {saving ? 'Kaydediliyor…' : 'Rolleri kaydet'}
       </button> : null}

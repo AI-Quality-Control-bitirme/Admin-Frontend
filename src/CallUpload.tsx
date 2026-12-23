@@ -14,7 +14,16 @@ import {
 } from './calls';
 
 const dates = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const emptyMetadata: CallMetadata = { representativeId: '', productId: '', externalCallId: '', callerNumber: '', calleeNumber: '' };
+
+/** Today in the time zone of the user, as a date input wants it. */
+function today(): string {
+  const now = new Date();
+  return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+}
+
+function emptyMetadata(): CallMetadata {
+  return { representativeId: '', productId: '', callDate: today(), externalCallId: '', callerNumber: '', calleeNumber: '' };
+}
 
 export function statusUrl(callId: string): string {
   return `#/calls/${encodeURIComponent(callId)}`;
@@ -71,7 +80,7 @@ export function CallUpload() {
       setRecent(rememberCall(status));
       setUploaded(status);
       setFile(null);
-      setMetadata(emptyMetadata);
+      setMetadata(emptyMetadata());
       if (input.current) input.current.value = '';
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Yükleme tamamlanamadı.');
@@ -126,6 +135,10 @@ export function CallUpload() {
           {fileError
             ? <p id="audio-error" className="message" role="alert">{fileError}</p>
             : <p id="audio-hint" className="hint">MP3 veya WAV, en fazla {maxUploadMb} MB.</p>}
+          <label>Çağrı tarihi
+            <input type="date" max={today()} disabled={uploading} aria-describedby="call-date-hint" {...field('callDate')} />
+          </label>
+          <p id="call-date-hint" className="hint">Kaydın yapıldığı gün. Bilmiyorsanız boş bırakın.</p>
           <div className="metadata-grid">
             <label>Harici çağrı no <input maxLength={255} placeholder="pbx-42" {...field('externalCallId')} /></label>
             <label>Arayan numara <input maxLength={64} inputMode="tel" placeholder="+90 555 123 45 67" {...field('callerNumber')} /></label>

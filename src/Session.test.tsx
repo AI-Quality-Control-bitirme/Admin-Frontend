@@ -100,3 +100,24 @@ it('does not mount navigation for a rejected token with a future expiry', async 
   expect(await screen.findByText('Giriş yap')).toBeVisible();
   expect(sessionStorage.getItem(key)).toBeNull();
 });
+
+it('lets a Company Admin correct speakers on the call page', async () => {
+  history.replaceState(null, '', '#/calls/call-1');
+  sessionStorage.setItem(key, token(300));
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
+    const url = String(input);
+    if (url.endsWith('/auth/session')) return reply({ user: { ...account.user, role: 'company_admin' } });
+    if (url.endsWith('/transcript')) return reply({
+      transcription_id: 't-1', text: 'Merhaba', language: 'tr', created_at: '2026-12-20T12:00:00Z',
+      segments: [{ segment_id: 's-1', start_ms: 0, end_ms: 800, text: 'Merhaba', speaker: 'customer' }],
+    });
+    if (url.endsWith('/evaluation/draft')) return reply({}, 409);
+    if (url.endsWith('/calls/call-1')) return reply({
+      call_id: 'call-1', correlation_id: 'c-1', original_filename: 'a.wav', stage: 'evaluation_complete', is_terminal: true,
+      error_message: null, uploaded_at: '2026-12-20T12:00:00Z', updated_at: null,
+    });
+    return reply([]);
+  });
+  render(<App />);
+  expect(await screen.findByRole('combobox', { name: '1. bölümün konuşmacısı' })).toBeEnabled();
+});
