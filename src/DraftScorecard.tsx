@@ -7,6 +7,7 @@ import {
   saveTranscriptEdits,
   statusPollMs,
   type SpeakerRole,
+  type TranscriptSegment,
 } from './calls';
 import {
   agentTitles,
@@ -40,10 +41,31 @@ function cloneScorecard(data: DraftScorecard): DraftScorecard {
   };
 }
 
+/** SoW: 100 × Σ(weight × score / 5) / Σ(assessed weights), the same as the backend. */
 function overallFrom(data: DraftScorecard): number | null {
-  const scores = data.agents.flatMap(agent => agent.criteria.map(row => row.score)).filter((score): score is number => score !== null);
-  if (!scores.length) return null;
-  return Math.round((100 * scores.reduce((sum, score) => sum + score, 0)) / (scores.length * 5));
+  let points = 0;
+  let weights = 0;
+  for (const { score, weight = 1 } of data.agents.flatMap(agent => agent.criteria)) {
+    if (score === null) continue;
+    points += weight * score;
+    weights += weight;
+  }
+  return weights ? Math.round((100 * points) / (weights * 5)) : null;
+}
+
+function EvidenceLinks({ ids, segments, onSelect }: {
+  ids: string[]; segments: TranscriptSegment[]; onSelect: (id: string) => void;
+}) {
+  if (!ids.length) return null;
+  return <ul className="evidence-links">{ids.map(id => {
+    const segment = segments.find(item => item.segment_id === id);
+    const label = segment
+      ? `${formatTime(segment.start_ms)} · ${segment.text.slice(0, 42)}${segment.text.length > 42 ? '…' : ''}`
+      : id;
+    return <li key={id}>
+      <button type="button" className="link-button" onClick={() => onSelect(id)}>{label}</button>
+    </li>;
+  })}</ul>;
 }
 
 export function DraftScorecardPage({ callId, backHref, canEdit = false, canPublish = false }: {
@@ -232,10 +254,20 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
 
       <div className="score-review">
         <section className="panel reveal" aria-label="Kriter puanları">
+          {draft.customer_errors.length ? <section className="agent-scorecard" aria-labelledby="customer-errors">
+            <h3 id="customer-errors">Müşteri kaynaklı durumlar</h3>
+            <p className="muted agent-meta">Bunlar müşterinin hatalarıdır; temsilcinin puanını düşürmez.</p>
+            <div className="criterion-stack">{draft.customer_errors.map((item, index) => (
+              <article className="criterion-card" key={index}>
+                <p>{item.description}</p>
+                <EvidenceLinks ids={item.evidence_segment_ids} segments={draft.transcript.segments} onSelect={setHighlighted} />
+              </article>
+            ))}</div>
+          </section> : null}
           {draft.agents.map(agent => (
             <section className="agent-scorecard" key={agent.agent} aria-labelledby={`agent-${agent.agent}`}>
               <h3 id={`agent-${agent.agent}`}>{agentTitles[agent.agent] ?? agent.agent}</h3>
-              <p className="muted agent-meta">Rubric {agent.rubric_version} · {agent.model}</p>
+              <p className="muted agent-meta" title={agent.rubric_version}>{`Rubric ${agent.rubric_version.slice(0, 12)} · ${agent.model}`}</p>
               <div className="criterion-stack">
                 {agent.criteria.map(row => (
                   <article className="criterion-card" key={row.criterion_id}>
@@ -243,6 +275,8 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
                       <div>
                         <strong>{row.criterion_name ?? row.criterion_id}</strong>
                         <span className="muted criterion-id">{row.criterion_id}</span>
+                        {row.customer_error_only && row.score === null
+                          ? <span className="customer-badge" title="Bu kriter puana katılmadı.">Müşteri kaynaklı</span> : null}
                       </div>
                       {editable
                         ? <label className="score-edit">Puan
@@ -256,7 +290,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
                           </select>
                         </label>
                         : <span className="score-pill" data-null={row.score === null ? 'true' : 'false'}>
-                          {row.score === null ? 'Değerlendirilemedi' : `${row.score} / 5`}
+                          {row.score !== null ? `${row.score} / 5` : row.customer_error_only ? 'Puana katılmadı' : 'Değerlendirilemedi'}
                         </span>}
                     </div>
                     {editable
@@ -264,17 +298,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
                         value={row.reason} rows={3}
                         onChange={event => updateCriterion(agent.agent, row.criterion_id, { reason: event.target.value })} />
                       : <p>{row.reason}</p>}
-                    {row.evidence_segment_ids.length
-                      ? <ul className="evidence-links">{row.evidence_segment_ids.map(id => {
-                        const segment = draft.transcript.segments.find(item => item.segment_id === id);
-                        const label = segment
-                          ? `${formatTime(segment.start_ms)} · ${segment.text.slice(0, 42)}${segment.text.length > 42 ? '…' : ''}`
-                          : id;
-                        return <li key={id}>
-                          <button type="button" className="link-button" onClick={() => setHighlighted(id)}>{label}</button>
-                        </li>;
-                      })}</ul>
-                      : null}
+                    <EvidenceLinks ids={row.evidence_segment_ids} segments={draft.transcript.segments} onSelect={setHighlighted} />
                   </article>
                 ))}
               </div>

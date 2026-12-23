@@ -21,8 +21,8 @@ Vite’ın terminalde yazdığı yerel adresi açın. Üretim çıktısı için 
 
 | Rol | Varsayılan ekran | Erişim |
 | --- | --- | --- |
-| Super Admin | `#/super-admin/companies` | Kayıtlı şirket listesi, arama, şirket detayları ve şirket yöneticisi bilgileri |
-| Company Admin | `#/admin` | Şirket özeti, kullanıcılar, takımlar, HR ve Operator hesap yönetimi, çağrı yükleme |
+| Super Admin | `#/super-admin/companies` | Kayıtlı şirket listesi, arama, şirket detayları ve şirket yöneticisi bilgileri; ortak ajan prompt’ları ve rubric |
+| Company Admin | `#/admin` | Şirket özeti, kullanıcılar, takımlar, HR ve Operator hesap yönetimi, şirketin değerlendirme ayarları, çağrı yükleme |
 | HR | `#/hr` | Atandığı takımın yayınlanmış çağrıları ve ortalama puanı, çağrı yükleme |
 | Operator | `#/operator` | Kendi profili, takımı ve yayınlanmış skor kartları |
 
@@ -51,6 +51,15 @@ Company Admin, Takımlar ekranından takım oluşturur. Kullanıcılar ekranınd
 `#/calls/<çağrı-id>/scorecard` her zaman gerçek taslağı getirir. HR ve Company Admin bu taslağı düzenleyebilir. Company Admin kaydedilen sürümü **Onayla ve yayınla** ile bir kez yayınlayabilir. Sonraki taslak düzenlemeleri yayınlanmış kopyayı değiştirmez. HR raporları mevcut takım üyeliğine göre hesaplanır.
 
 Yalnızca geliştirme önizlemesi `#/dev/scorecard`, `VITE_SCORECARD_SOURCE=mock` ile örnek veri kullanabilir.
+
+## Ajan ve rubric ayarları (SCRUM-96)
+
+| Ekran | Kim | Ne düzenlenir |
+| --- | --- | --- |
+| **Ajanlar** (`#/super-admin/agents`) | Super Admin | Ajanın ortak prompt’u, kriterleri, ağırlıkları ve şirketlerin kullanımına açık olup olmadığı |
+| **Değerlendirme** (`#/admin/evaluation`) | Company Admin | Kendi şirketinin kriterleri, ağırlıkları, çağrı türleri, ek kuralları ve toolları |
+
+Şirket ortak ajanı devralır ve yalnızca farkları saklanır. Farklı kriterlerde **Şirkete özel** etiketi görünür; **Ortak değere dön** farkı siler. Company Admin prompt’u görmez. İki ekran da `src/CriteriaEditor.tsx` bileşenini kullanır. Skor kartında elle düzeltilen puanlar kriter ağırlıklarıyla toplanır.
 
 ## Testler
 

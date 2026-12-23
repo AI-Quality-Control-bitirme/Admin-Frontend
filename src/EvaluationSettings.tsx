@@ -1,22 +1,48 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from './api';
+import { CriteriaEditor, criteriaError, toDraft, toInput, type CompanyCriterion, type Criterion, type CriterionDraft, type CriterionInput } from './CriteriaEditor';
 import { Icon } from './Icon';
 
 type CatalogItem = { key: string; title: string };
-type Catalog = { agents: CatalogItem[]; tools: CatalogItem[] };
+type CatalogAgent = CatalogItem & { is_ready: boolean };
+type Catalog = { agents: CatalogAgent[]; tools: CatalogItem[] };
 type ToolSetting = { tool: string; endpoint: string };
-type AgentSetting = { agent: string; rules: string[]; tools: ToolSetting[] };
+type AgentSetting = {
+  agent: string;
+  rules: string[];
+  tools: ToolSetting[];
+  call_types: string[];
+  criteria: CompanyCriterion[];
+  removed_criteria: Criterion[];
+};
+/** Left-out fields keep their stored values. */
+type AgentWrite = Pick<AgentSetting, 'agent' | 'rules' | 'tools'> & {
+  call_types?: string[];
+  criteria?: CriterionInput[];
+  removed_criteria?: string[];
+};
 
-function normalize(agent: AgentSetting): AgentSetting {
-  return {
-    agent: agent.agent,
-    rules: agent.rules ?? [],
-    tools: agent.tools ?? [],
-  };
-}
+const callTypes = [
+  { key: 'enquiry', title: 'Bilgi alma' },
+  { key: 'booking', title: 'Rezervasyon' },
+  { key: 'date_change', title: 'Tarih değişikliği' },
+  { key: 'cancellation', title: 'İptal' },
+  { key: 'complaint', title: 'Şikâyet' },
+];
+
+const addressExamples: Record<string, string> = {
+  get_product: 'https://acente.example/v1/products/{product_id}',
+  get_availability: 'https://acente.example/v1/products/{product_id}/availability',
+  get_hotel: 'https://acente.example/v1/hotels/{hotel_id}',
+  get_procedure: 'https://acente.example/v1/procedures/{call_type}',
+};
+/** One path part in braces: the place of the product ID, the hotel ID or the call type. */
+const addressPattern = /^https?:\/\/[^/{}?#@\s]+(\/[^/{}?#\s]+)*\/\{[a-z_]+\}(\/[^/{}?#\s]+)*$/;
+
+const unchanged = ({ agent, rules, tools }: AgentSetting): AgentWrite => ({ agent, rules, tools });
 
 function AgentPicker({ agents, usedKeys, adding, error, onAdd, onClose }: {
-  agents: CatalogItem[];
+  agents: CatalogAgent[];
   usedKeys: ReadonlySet<string>;
   adding: boolean;
   error: string;
@@ -36,10 +62,10 @@ function AgentPicker({ agents, usedKeys, adding, error, onAdd, onClose }: {
     </div>
     <p className="hint">Eklemek istediğin ajana tıkla.</p>
     {agents.length ? <div className="agent-list">{agents.map(agent => {
-      if (usedKeys.has(agent.key)) return <div className="agent-row" key={agent.key}>
+      if (usedKeys.has(agent.key) || !agent.is_ready) return <div className="agent-row" key={agent.key}>
         <span>
           <strong>{agent.title}</strong>
-          <small>Kullanılıyor</small>
+          <small>{usedKeys.has(agent.key) ? 'Kullanılıyor' : 'Henüz hazır değil'}</small>
         </span>
       </div>;
       return <button type="button" className="agent-row agent-pick" key={agent.key} disabled={adding}
@@ -66,6 +92,9 @@ export function EvaluationSettings() {
   const [rules, setRules] = useState<string[]>([]);
   const [toolsOn, setToolsOn] = useState<Record<string, boolean>>({});
   const [endpoints, setEndpoints] = useState<Record<string, string>>({});
+  const [criteria, setCriteria] = useState<CriterionDraft[]>([]);
+  const [shared, setShared] = useState<Criterion[]>([]);
+  const [selectedCallTypes, setSelectedCallTypes] = useState<string[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -79,7 +108,7 @@ export function EvaluationSettings() {
       apiFetch<{ agents: AgentSetting[] }>('/companies/me/evaluation', { signal: controller.signal }),
     ]).then(([nextCatalog, evaluation]) => {
       setCatalog(nextCatalog);
-      setSaved(evaluation.agents.map(normalize));
+      setSaved(evaluation.agents);
       setStatus('ready');
     }).catch(cause => {
       if (cause instanceof DOMException && cause.name === 'AbortError') return;
@@ -89,8 +118,16 @@ export function EvaluationSettings() {
     return () => controller.abort();
   }, [reloadKey]);
 
+  function showRubric(current: AgentSetting | undefined) {
+    const items = current?.criteria ?? [];
+    setCriteria(items.map(toDraft));
+    setShared([...items.flatMap(item => item.shared ? [item.shared] : []), ...current?.removed_criteria ?? []]);
+    setSelectedCallTypes(current?.call_types ?? []);
+  }
+
   function openAgent(key: string) {
     const current = saved.find(item => item.agent === key);
+    showRubric(current);
     setRules(current?.rules.length ? [...current.rules] : ['']);
     setToolsOn(Object.fromEntries(catalog.tools.map(tool => [
       tool.key,
@@ -98,7 +135,8 @@ export function EvaluationSettings() {
     ])));
     setEndpoints(Object.fromEntries(catalog.tools.map(tool => [
       tool.key,
-      current?.tools.find(item => item.tool === tool.key)?.endpoint ?? '',
+      // A tool has one address in the company, so another agent's address is the starting value.
+      [...current?.tools ?? [], ...saved.flatMap(item => item.tools)].find(item => item.tool === tool.key)?.endpoint ?? '',
     ])));
     setNotice('');
     setError('');
@@ -106,33 +144,51 @@ export function EvaluationSettings() {
     setOpenKey(key);
   }
 
-  async function store(agents: AgentSetting[]) {
+  async function store(agents: AgentWrite[]) {
     const stored = await apiFetch<{ agents: AgentSetting[] }>('/companies/me/evaluation', {
       method: 'PUT',
       body: JSON.stringify({ agents }),
     });
-    const next = stored.agents.map(normalize);
-    setSaved(next);
-    return next;
+    setSaved(stored.agents);
+    return stored.agents;
   }
+
+  const open = catalog.agents.find(agent => agent.key === openKey);
+  // Shared criteria that are not in the form: the company does not use them.
+  const removed = shared.filter(item => !criteria.some(draft => draft.criterion_id === item.criterion_id));
 
   async function save() {
     if (!openKey) return;
-    setSaving(true);
+    const tools = catalog.tools.filter(tool => toolsOn[tool.key]).map(tool => ({
+      tool: tool.key,
+      endpoint: endpoints[tool.key]?.trim() ?? '',
+    }));
+    const badTool = tools.find(tool => !addressPattern.test(tool.endpoint));
+    const problem = criteriaError(criteria)
+      || (open?.is_ready && !criteria.length ? 'En az bir kriter gerekli.' : !selectedCallTypes.length ? 'En az bir çağrı türü seç.' : '')
+      || (badTool ? `${catalog.tools.find(tool => tool.key === badTool.tool)?.title}: API adresini örnekteki gibi yaz, örneğin ${addressExamples[badTool.tool] ?? ''}` : '');
     setNotice('');
-    setError('');
-    const current: AgentSetting = {
+    setError(problem);
+    if (problem) return;
+    setSaving(true);
+    const current: AgentWrite = {
       agent: openKey,
       rules: rules.map(rule => rule.trim()).filter(Boolean),
-      tools: catalog.tools.filter(tool => toolsOn[tool.key]).map(tool => ({
-        tool: tool.key,
-        endpoint: endpoints[tool.key]?.trim() ?? '',
-      })),
+      tools,
+      call_types: callTypes.map(item => item.key).filter(key => selectedCallTypes.includes(key)),
+      criteria: criteria.map(toInput),
+      removed_criteria: removed.map(item => item.criterion_id),
     };
-    const agents = [...saved.filter(item => item.agent !== openKey), current];
+    const others = saved.filter(item => item.agent !== openKey).map(unchanged).map(item => ({
+      ...item,
+      tools: item.tools.map(tool => tools.find(changed => changed.tool === tool.tool) ?? tool),
+    }));
+    const agents = [...others, current];
     try {
       const next = await store(agents);
-      setRules(next.find(item => item.agent === openKey)?.rules ?? []);
+      const stored = next.find(item => item.agent === openKey);
+      setRules(stored?.rules ?? []);
+      showRubric(stored);
       setNotice('Ajan ayarları kaydedildi.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Kayıt başarısız.');
@@ -146,7 +202,7 @@ export function EvaluationSettings() {
     setNotice('');
     setError('');
     try {
-      await store([...saved, { agent: key, rules: [], tools: [] }]);
+      await store([...saved.map(unchanged), { agent: key, rules: [], tools: [] }]);
       setPickerOpen(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Ajan eklenemedi.');
@@ -162,7 +218,6 @@ export function EvaluationSettings() {
   </div>;
   if (!catalog.agents.length) return <p className="empty">Hazır ajan yok.</p>;
 
-  const open = catalog.agents.find(agent => agent.key === openKey);
   if (open) return <section className="panel reveal">
     <div className="panel-top">
       <h2>{open.title}</h2>
@@ -171,6 +226,27 @@ export function EvaluationSettings() {
       </button>
     </div>
     <p className="hint">Bu ayarlar yalnızca senin şirketin için geçerlidir.</p>
+    {open.is_ready ? null : <p className="hint">Bu ajan henüz hazır değil ve değerlendirmede çalışmaz. Ayarların saklanır.</p>}
+
+    <h3 className="section-label">Kriterler</h3>
+    <CriteriaEditor company drafts={criteria} onChange={setCriteria} />
+    {removed.length ? <div className="removed-criteria">
+      <p className="hint">Şirketinin kullanmadığı ortak kriterler</p>
+      {removed.map(item => <button type="button" className="secondary compact-button" key={item.criterion_id}
+        aria-label={`${item.name} kriterini geri al`}
+        onClick={() => setCriteria(current => [...current, toDraft({ ...item, shared: item })])}>
+        <Icon name="plus" />{item.name}
+      </button>)}
+    </div> : null}
+
+    <h3 className="section-label">Çağrı türleri</h3>
+    <p className="hint">Ajan yalnızca seçtiğin türdeki çağrıları değerlendirir.</p>
+    <div className="call-types">{callTypes.map(type => <label className="check-label" key={type.key}>
+      <input type="checkbox" checked={selectedCallTypes.includes(type.key)}
+        onChange={() => setSelectedCallTypes(current => current.includes(type.key)
+          ? current.filter(key => key !== type.key) : [...current, type.key])} />
+      {type.title}
+    </label>)}</div>
 
     <h3 className="section-label">Ek kurallar</h3>
     <div className="rule-list">{rules.map((rule, index) => <div className="rule-row" key={index}>
@@ -182,13 +258,15 @@ export function EvaluationSettings() {
     <button type="button" className="secondary" onClick={() => setRules(current => [...current, ''])}>Kural ekle</button>
 
     <h3 className="section-label">Toollar</h3>
+    <p className="hint">Ajan yalnızca seçtiğin toolların verisini görür. Ürün ve fiyat ajanı tool seçilmeden puan veremez.</p>
+    <p className="hint">API adresinde ürün kodunun ya da çağrı türünün yerini süslü parantezle göster. Bir toolun adresi bütün ajanlarda aynıdır.</p>
     <div className="choice-list">{catalog.tools.map(tool => <div className="choice" key={tool.key}>
       <label>
         <input type="checkbox" checked={Boolean(toolsOn[tool.key])} onChange={() => setToolsOn(current => ({ ...current, [tool.key]: !current[tool.key] }))} />
         {tool.title}
       </label>
-      {toolsOn[tool.key] ? <label>Endpoint
-        <input type="url" required placeholder="https://otel.example/v1/..." value={endpoints[tool.key] ?? ''}
+      {toolsOn[tool.key] ? <label>API adresi
+        <input type="url" required placeholder={addressExamples[tool.key]} value={endpoints[tool.key] ?? ''}
           onChange={event => setEndpoints(current => ({ ...current, [tool.key]: event.target.value }))} />
       </label> : null}
     </div>)}</div>
@@ -207,13 +285,13 @@ export function EvaluationSettings() {
         <Icon name="plus" />Ajan ekle
       </button>
     </div>
-    <p className="hint">Bir ajana tıklayınca o şirketin kuralları ve tool adresleri açılır.</p>
+    <p className="hint">Bir ajana tıklayınca şirketinin kriterleri, kuralları ve tool ayarları açılır.</p>
     {used.length ? <div className="agent-list">{used.map(agent => {
       const setting = saved.find(item => item.agent === agent.key);
       return <button type="button" className="agent-row" key={agent.key} onClick={() => openAgent(agent.key)}>
         <span>
           <strong>{agent.title}</strong>
-          <small>{`${setting?.rules.length ?? 0} kural · ${setting?.tools.length ?? 0} tool`}</small>
+          <small>{`${setting?.criteria.length ?? 0} kriter · ${setting?.rules.length ?? 0} kural · ${setting?.tools.length ?? 0} tool${agent.is_ready ? '' : ' · Henüz hazır değil'}`}</small>
         </span>
         <Icon name="down" />
       </button>;
