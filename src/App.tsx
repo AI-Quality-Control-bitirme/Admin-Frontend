@@ -5,7 +5,8 @@ import { SignIn } from './SignIn';
 import { SuperAdminCompanyDetail, SuperAdminCompanyList } from './SuperAdminCompanies';
 import { apiFetch } from './api';
 import { MyCards, TeamReport } from './Reports';
-import { restoreSession, signOut, type Session } from './auth';
+import { PasswordRecovery } from './PasswordRecovery';
+import { authToken, endSession, expiresAt, protectedFetch, restoreSession, sessionEnded, signOut, type Session } from './auth';
 import { CallUpload } from './CallUpload';
 import { CallStatusPage } from './CallStatus';
 import { DraftScorecardPage } from './DraftScorecard';
@@ -434,16 +435,103 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
   </>;
 }
 
+function recoveryRoute() {
+  const [path, query] = location.hash.split('?');
+  if (path === '#/forgot-password') return { token: null };
+  if (path === '#/reset-password') return { token: new URLSearchParams(query).get('token') ?? '' };
+  return null;
+}
+
 export function App() {
-  const [session, setSession] = useState(restoreSession);
+  const [session, setSession] = useState<Session | null>(null);
+  const [checking, setChecking] = useState(true);
+  const [recovery, setRecovery] = useState(recoveryRoute);
+
+  useEffect(() => {
+    let pending: AbortController | undefined;
+    function close() {
+      pending?.abort();
+      forgetRecentCalls();
+      setSession(null);
+      setChecking(false);
+      setRecovery(null);
+      location.replace('#/login');
+    }
+    function check() {
+      pending?.abort();
+      const route = recoveryRoute();
+      if (route) {
+        signOut();
+        forgetRecentCalls();
+        setSession(null);
+        setRecovery(route);
+        setChecking(false);
+        if (route.token !== null) history.replaceState(null, '', '#/reset-password');
+        return;
+      }
+      setRecovery(null);
+      if (!authToken() || expiresAt() <= Date.now()) {
+        signOut();
+        forgetRecentCalls();
+        setSession(null);
+        setChecking(false);
+        if (location.hash !== '#/register' && location.hash !== '#/login') location.replace('#/login');
+        return;
+      }
+      const controller = new AbortController();
+      pending = controller;
+      setChecking(true);
+      restoreSession(controller.signal).then(account => {
+        if (controller.signal.aborted) return;
+        setSession(account);
+        setChecking(false);
+      }).catch(() => {
+        if (!controller.signal.aborted) endSession();
+      });
+    }
+    function navigate() {
+      if (recoveryRoute() || !authToken()) check();
+      else if (expiresAt() <= Date.now()) endSession();
+    }
+    function resume(event: PageTransitionEvent) {
+      if (event.persisted) check();
+    }
+    window.addEventListener(sessionEnded, close);
+    window.addEventListener('hashchange', navigate);
+    window.addEventListener('pageshow', resume);
+    check();
+    return () => {
+      pending?.abort();
+      window.removeEventListener(sessionEnded, close);
+      window.removeEventListener('hashchange', navigate);
+      window.removeEventListener('pageshow', resume);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!session) return;
+    function checkExpiry() {
+      if (expiresAt() <= Date.now()) {
+        endSession();
+        return;
+      }
+      // A reset in a different tab revokes this token before its local expiry.
+      // A network outage alone is not evidence of revocation.
+      void protectedFetch('/auth/session', { cache: 'no-store' }).catch(() => undefined);
+    }
+    const timer = window.setTimeout(endSession, Math.max(0, expiresAt() - Date.now()));
+    window.addEventListener('focus', checkExpiry);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('focus', checkExpiry);
+    };
+  }, [session]);
+
+  if (checking) return <main className="login-shell" role="status">Oturum doğrulanıyor…</main>;
+  if (recovery) return <PasswordRecovery key={recovery.token ?? 'request'} token={recovery.token} />;
   if (!session) return <SignIn onSuccess={account => {
-    location.hash = roleHome[account.role];
+    location.replace('#' + roleHome[account.role]);
     setSession(account);
   }} />;
-  return <Workspace session={session} onSignOut={() => {
-    signOut();
-    forgetRecentCalls();
-    location.hash = '/login';
-    setSession(null);
-  }} />;
+  return <Workspace session={session} onSignOut={endSession} />;
 }

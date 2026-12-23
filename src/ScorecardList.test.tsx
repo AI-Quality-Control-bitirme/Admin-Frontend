@@ -44,10 +44,9 @@ describe('ScorecardList', () => {
       .toHaveAttribute('href', `#/calls/${ready.call_id}/scorecard`);
     expect(screen.getByRole('link', { name: 'Durum' }))
       .toHaveAttribute('href', `#/calls/${pending.call_id}`);
-    expect(fetchMock).toHaveBeenCalledWith(
-      'http://admin.test/calls',
-      expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer token-123' }) }),
-    );
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('http://admin.test/calls');
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer token-123');
   });
 
   it('filters to completed scorecards', async () => {

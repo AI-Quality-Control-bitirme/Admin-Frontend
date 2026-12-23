@@ -72,3 +72,14 @@ Bileşen testleri Vitest, jsdom ve Testing Library ile çalışır; `fetch` saht
 ## Görsel tema
 
 Giriş, şirket kaydı ve yönetim ekranları koyu cam görünümü ve duyarlı yerleşim kullanır. Arka plan fotoğrafı [Pexels'teki çağrı merkezi görselidir](https://www.pexels.com/photo/call-center-agent-working-8867267/) ve [Pexels License](https://www.pexels.com/license/) kapsamında kullanılır. Görsel yüklenemezse koyu renk katmanı arka planı okunaklı tutar.
+
+## SCRUM-101 · Parola ve oturum
+
+Giriş ekranından **Parolamı unuttum** bağlantısını açın. Yerel Compose kurulumunda
+e-postayı http://localhost:8025 üzerinden kontrol edin. Bağlantı 15 dakika geçerlidir.
+Anahtar adresin fragment kısmından okunur, geçmişteki adres temizlenir ve anahtar
+yalnızca form gönderilirken API'ye iletilir. Sayfayı yenilerseniz e-postadaki bağlantıyı tekrar açın.
+
+Panel oturumu geri yüklerken `GET /auth/session` doğrulamasını bekler. Korumalı
+isteklerde 401, oturum süresinin dolması ve çıkış, kullanıcıyı girişe yönlendirir.
+Bu sürüm SCRUM-101 Admin Backend uçlarını gerektirir.

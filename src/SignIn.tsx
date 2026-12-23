@@ -78,6 +78,7 @@ export function SignIn({ onSuccess }: { onSuccess: (session: Session) => void })
             required minLength={8}
             onChange={event => { setPasswordAgain(event.target.value); setError(''); }} />
         </label> : null}
+        {!registering && <a className="reset-link" href="#/forgot-password">Parolamı unuttum</a>}
         {error ? <p className="message" role="alert">{error}</p> : null}
         <button className="primary" type="submit" disabled={submitting}>
           {submitting ? 'Lütfen bekleyin…' : registering ? 'Şirketi ve hesabı oluştur' : 'Giriş yap'}

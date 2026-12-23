@@ -77,15 +77,20 @@ describe('CallStatusPage', () => {
   });
 
   it('keeps polling through a temporary network failure', async () => {
+    // Hold the retry until the warning and preserved session have been observed.
+    let resume!: (response: Response) => void;
+    const retry = new Promise<Response>(resolve => { resume = resolve; });
     const fetchMock = vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(json(200, status('transcribing')))
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      .mockResolvedValueOnce(json(200, status('transcribed', { is_terminal: true })))
+      .mockImplementationOnce(() => retry)
       .mockResolvedValueOnce(json(200, transcript));
 
     render(<CallStatusPage callId={callId} pollMs={5} />);
 
     expect(await screen.findByText(/Yeniden deneniyor/)).toBeInTheDocument();
+    expect(sessionStorage.getItem('rezona-auth-token')).toBe('token-123');
+    resume(json(200, status('transcribed', { is_terminal: true })));
     expect(await screen.findByText(transcript.transcript_text)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText(/Yeniden deneniyor/)).not.toBeInTheDocument());
     expect(fetchMock).toHaveBeenCalledTimes(4);

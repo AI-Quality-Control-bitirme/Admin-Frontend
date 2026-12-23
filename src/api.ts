@@ -1,4 +1,4 @@
-import { apiBaseUrl, authToken } from './auth';
+import { protectedFetch } from './auth';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -11,12 +11,10 @@ export class ApiError extends Error {
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  const token = authToken();
-  if (token) headers.set('Authorization', `Bearer ${token}`);
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   let response: Response;
   try {
-    response = await fetch(`${apiBaseUrl()}${path}`, { ...init, headers });
+    response = await protectedFetch(path, { ...init, headers });
   } catch {
     throw new ApiError('Sunucuya ulaşılamadı.', 0);
   }
