@@ -59,7 +59,7 @@ describe('CallUpload', () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe('http://admin.test/calls');
     expect(init.method).toBe('POST');
-    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer token-123');
+    expect(new Headers(init.headers).get('Authorization')).toBe('Bearer token-123');
     const body = init.body as FormData;
     expect((body.get('audio') as File).name).toBe('call-001.mp3');
     expect(body.get('representative_id')).toBe('rep-1');

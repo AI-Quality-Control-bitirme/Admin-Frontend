@@ -1,3 +1,4 @@
+import { protectedFetch as apiFetch } from './auth';
 import type { CallTranscript, SpeakerRole, TranscriptSegment } from './calls';
 import fixture from './fixtures/scrum-83-draft-evaluation.json';
 
@@ -86,16 +87,6 @@ function fromFixture(raw: FixturePayload, callId?: string): DraftScorecard {
 const configuredSource = (import.meta.env.VITE_SCORECARD_SOURCE ?? 'mock').toLowerCase();
 
 /** Only the standalone development preview may use the fixture. */
-async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  const { apiBaseUrl, authToken } = await import('./auth');
-  const token = authToken();
-  if (!token) throw new Error('Oturum gerekli.');
-  return fetch(`${apiBaseUrl()}${path}`, {
-    ...init,
-    headers: { Authorization: `Bearer ${token}`, ...init.headers },
-  });
-}
-
 export async function loadDraftScorecard(callId?: string, signal?: AbortSignal): Promise<DraftScorecard> {
   if (callId || configuredSource === 'api') {
     if (!callId) throw new Error('Çağrı kimliği gerekli.');

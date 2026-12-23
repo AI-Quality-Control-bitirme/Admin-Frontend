@@ -87,7 +87,7 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
   return await response.json() as T;
 }
 
-function toSession(result: LoginResponse): Session {
+function toSession(result: Pick<LoginResponse, 'user' | 'company_name'>): Session {
   return {
     id: result.user.id,
     companyId: result.user.company_id ?? '',
@@ -98,34 +98,57 @@ function toSession(result: LoginResponse): Session {
   };
 }
 
-function persist(result: LoginResponse, session: Session): void {
-  sessionStorage.setItem(tokenKey, result.access_token);
-  sessionStorage.setItem(sessionKey, JSON.stringify(session));
+export const sessionEnded = 'rezona:session-ended';
+
+export function endSession() {
+  signOut();
+  window.dispatchEvent(new Event(sessionEnded));
 }
 
-export function restoreSession(): Session | null {
-  try {
-    const token = sessionStorage.getItem(tokenKey);
-    const serialized = sessionStorage.getItem(sessionKey);
-    if (!token || !serialized) return null;
-    const session = JSON.parse(serialized) as Partial<Session>;
-    if (
-      typeof session.id !== 'string' ||
-      typeof session.companyId !== 'string' ||
-      typeof session.name !== 'string' ||
-      typeof session.email !== 'string' ||
-      !Object.values(roleLabels).includes(session.role as Role)
-    ) return null;
-    return session as Session;
-  } catch {
-    return null;
+/** A delayed 401 for a previous login must not sign out the new account. */
+export async function protectedFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const token = authToken();
+  if (!token) {
+    endSession();
+    return new Response(null, { status: 401 });
   }
+  const headers = new Headers(init.headers);
+  headers.set('Authorization', 'Bearer ' + token);
+  const response = await fetch(apiBaseUrl() + path, { ...init, headers });
+  if (response.status === 401 && authToken() === token) endSession();
+  return response;
+}
+
+// Only schedule local expiry from exp. The server verifies the signature and account.
+export function expiresAt(): number {
+  try {
+    const encoded = authToken()!.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const { exp } = JSON.parse(atob(encoded));
+    return Number.isFinite(exp) ? exp * 1000 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export async function restoreSession(signal: AbortSignal): Promise<Session> {
+  const response = await protectedFetch('/auth/session', { signal, cache: 'no-store' });
+  if (!response.ok) throw new Error('Oturum doğrulanamadı.');
+  return toSession(await response.json());
+}
+
+export function requestReset(email: string) {
+  return postJson('/auth/forgot-password', { email });
+}
+
+export function resetPassword(token: string, password: string) {
+  return postJson('/auth/reset-password', { token, new_password: password });
 }
 
 export async function signIn(email: string, password: string): Promise<Session> {
   const result = await postJson<LoginResponse>('/auth/login', { email, password });
   const session = toSession(result);
-  persist(result, session);
+  sessionStorage.removeItem(sessionKey);
+  sessionStorage.setItem(tokenKey, result.access_token);
   return session;
 }
 

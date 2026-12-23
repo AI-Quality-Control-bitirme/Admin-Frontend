@@ -1,4 +1,4 @@
-import { apiBaseUrl, authToken } from './auth';
+import { protectedFetch } from './auth';
 
 export type CallStage = 'uploaded' | 'transcribing' | 'transcribed' | 'evaluating' | 'evaluation_complete' | 'failed';
 
@@ -179,13 +179,8 @@ async function toApiError(response: Response): Promise<ApiError> {
 }
 
 async function request(path: string, init: RequestInit = {}): Promise<Response> {
-  const token = authToken();
-  if (!token) throw new ApiError(statusMessages[401], 401);
   try {
-    return await fetch(`${apiBaseUrl()}${path}`, {
-      ...init,
-      headers: { ...init.headers, Authorization: `Bearer ${token}` },
-    });
+    return await protectedFetch(path, init);
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new ApiError('Admin Service’e ulaşılamadı. Bağlantınızı kontrol edin.', 0);

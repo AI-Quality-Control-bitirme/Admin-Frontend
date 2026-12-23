@@ -1,17 +1,18 @@
 import { DraftScorecardPage } from './DraftScorecard';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { MyCards, TeamReport } from './Reports';
 import { fetchCompanies } from './companies';
 import { companyUsers } from './users';
+
+beforeEach(() => sessionStorage.setItem('rezona-auth-token', 'session'));
 
 const response = (data: unknown) => new Response(JSON.stringify(data));
 const team = { id: 'team-1', name: 'Support' };
 const row = { call_id: 'call-1', file_name: 'sales.wav', score: 90, representative_name: 'Alex', published_at: '2026-12-20' };
 
 it('uses authenticated registered companies and never substitutes demo data', async () => {
-  sessionStorage.setItem('rezona-auth-token', 'session');
   const fetch = vi.spyOn(globalThis, 'fetch')
     .mockResolvedValueOnce(response([{ id: '1', name: 'Registered', user_count: 1, admin: null }]))
     .mockResolvedValueOnce(response([]))
@@ -60,7 +61,6 @@ it('renders team results from the assigned team report', async () => {
 });
 
 it('approves the actual reviewed version for a real call', async () => {
-  sessionStorage.setItem('rezona-auth-token', 'session');
   vi.spyOn(window, 'confirm').mockReturnValue(true);
   const fetch = vi.spyOn(globalThis, 'fetch')
     .mockResolvedValueOnce(response({ version: 'v1', overall_score: 90, agents: [],
