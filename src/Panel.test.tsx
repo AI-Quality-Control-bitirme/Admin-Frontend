@@ -63,12 +63,15 @@ it('approves the actual reviewed version for a real call', async () => {
   sessionStorage.setItem('rezona-auth-token', 'session');
   vi.spyOn(window, 'confirm').mockReturnValue(true);
   const fetch = vi.spyOn(globalThis, 'fetch')
-    .mockResolvedValueOnce(response({ version: 'v1', overall_score: 90, agents: [],
+    .mockResolvedValueOnce(response({ call_id: 'call-1', version: 'v1', overall_score: 90,
+      agents: [{ agent: 'communication', criteria: [{ criterion_id: 'COM1', score: 5,
+        reason: 'Greeting', evidence_segment_ids: [], issues: [] }] }],
       transcript: { segments: [], transcription_id: 'tx' } }))
+    .mockResolvedValueOnce(new Response(null, { status: 404 })) // recording unavailable
     .mockResolvedValueOnce(response({ published: true }));
   render(<DraftScorecardPage callId="call-1" backHref="#" canEdit canPublish />);
   await userEvent.click(await screen.findByRole('button', { name: 'Onayla ve yayınla' }));
   expect(await screen.findByRole('button', { name: 'Yayınlandı' })).toBeDisabled();
-  expect(fetch.mock.calls[1][0]).toBe('http://admin.test/calls/call-1/evaluation/publish?version=v1');
-  expect(fetch.mock.calls[1][1]?.method).toBe('POST');
+  expect(fetch.mock.calls[2][0]).toBe('http://admin.test/calls/call-1/evaluation/publish?version=v1');
+  expect(fetch.mock.calls[2][1]?.method).toBe('POST');
 });

@@ -62,3 +62,11 @@ describe('ScorecardList', () => {
     expect(screen.queryByText('kaz.wav')).not.toBeInTheDocument();
   });
 });
+
+it('keeps failed calls on the status route even with an outdated ready flag', async () => {
+  sessionStorage.setItem('rezona-auth-token', 'token');
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(200, [{ ...ready, evaluation_phase: 'failed' }]));
+  render(<ScorecardList />);
+  expect(await screen.findByRole('link', { name: 'Durum' })).toHaveAttribute('href', '#/calls/' + ready.call_id);
+  expect(screen.queryByRole('link', { name: 'Skor kartı' })).toBeNull();
+});

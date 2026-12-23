@@ -1,3 +1,4 @@
+import { loadDraftScorecard } from './evaluation';
 import { useEffect, useState } from 'react';
 import { Icon } from './Icon';
 import { SpeakerTranscript } from './SpeakerTranscript';
@@ -90,6 +91,18 @@ export function CallStatusPage({ callId, pollMs = statusPollMs, canEditSpeakers 
     };
   }, [callId, pollMs]);
 
+  const [readyId, setReadyId] = useState<string | null>(null);
+  const completed = status?.stage === 'evaluation_complete' && status.callId === callId;
+  useEffect(() => {
+    setReadyId(null);
+    if (!completed) return;
+    const controller = new AbortController();
+    void loadDraftScorecard(callId, controller.signal).then(() => {
+      if (!controller.signal.aborted) setReadyId(callId);
+    }).catch(() => { /* The transcript remains available without a usable draft. */ });
+    return () => controller.abort();
+  }, [callId, completed]);
+
   const live = status && !status.isTerminal;
 
   return <>
@@ -99,8 +112,8 @@ export function CallStatusPage({ callId, pollMs = statusPollMs, canEditSpeakers 
     </div>
     <div className="back-bar">
       <a className="secondary compact-button" href="#/calls/new"><Icon name="arrowLeft" />Yeni yükleme</a>
-      <a className="secondary compact-button" href={`#/calls/${encodeURIComponent(callId)}/scorecard`}>AI taslak skor kartı</a>
-      <a className="secondary compact-button" href="#/dev/scorecard">Demo skor kartı</a>
+      {completed && readyId === callId && !error &&
+        <a className="secondary compact-button" href={`#/calls/${encodeURIComponent(callId)}/scorecard`}>AI taslak skor kartı</a>}
     </div>
 
     {error ? <section className="panel reveal">
