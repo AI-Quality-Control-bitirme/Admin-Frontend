@@ -1,0 +1,46 @@
+@media(min-width:721px){.sidebar{overflow-y:auto}}
+.reports{display:grid;gap:20px;min-width:0}
+.reports .heading{margin-bottom:4px}
+.reports .panel{margin:0}
+.report-controls{display:grid;grid-template-columns:minmax(125px,1fr) minmax(170px,1.5fr) repeat(2,minmax(146px,1fr)) auto;align-items:end;gap:14px}
+.report-controls label{display:grid;gap:7px;min-width:0;font-size:13px;color:var(--muted)}
+.report-controls :is(input,select),.report-controls button{width:100%;min-width:0;height:44px;font-size:14px}
+.report-summary{display:grid;grid-template-columns:1.4fr repeat(3,1fr);gap:20px}
+.report-summary>div{display:grid;align-content:start;gap:6px;padding-left:20px;border-left:1px solid var(--line)}
+.report-summary>div:first-child{padding:0;border:none}
+.report-summary span,.reports small{color:var(--muted);font-size:13px;font-weight:450;letter-spacing:0}
+.report-summary strong{font-size:clamp(26px,3vw,40px);letter-spacing:-.045em}
+.report-summary progress{width:100%;max-width:230px;accent-color:#83adff;height:9px;margin-top:4px}
+.reports .panel.report-layout{display:grid;grid-template-columns:minmax(300px,34%) minmax(0,1fr);padding:0;overflow:hidden}
+.reports .panel+.panel{margin-top:0}
+.report-people,.report-list{min-width:0;padding:22px}
+.report-people{border-right:1px solid var(--line);background:#07102244}
+.report-initials{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;font-size:13px;color:#bbd7ff;background:#608eff30}
+.report-people button strong{margin-left:auto}
+.report-people button span:not(.report-initials){min-width:0}
+.report-people button:nth-of-type(3n+2) .report-initials{background:#9057f933;color:#dbcaff}
+.report-people button:nth-of-type(3n) .report-initials{background:#25c39125;color:#a8f7db}
+.report-people h2,.report-list .panel-top{min-height:42px;display:flex;align-items:center;gap:6px}
+.reports .report-layout h2{font-size:22px}
+.report-rows{max-height:560px;overflow:auto}.report-people{max-height:700px;overflow:auto}
+.report-people h2{margin-bottom:16px}
+.report-people button,.report-row{display:flex;gap:12px;align-items:center;width:100%;text-align:left;color:var(--ink);background:transparent;border:1px solid transparent;border-radius:14px;padding:14px 10px;text-decoration:none;font-size:15px}
+.report-people button{padding:9px 8px;gap:9px;font-size:14px}.report-people button small{font-size:12px}
+.report-people button:hover,.report-row:hover{background:#ffffff0c}
+.report-people button[aria-pressed=true]{background:#5286ff25;border-color:#80acff80}
+.reports b,.report-list h2,.reports small{overflow-wrap:anywhere}
+.reports small{display:block;margin-top:4px;line-height:1.45}
+.reports h2 small,.report-summary strong small{display:inline}
+.report-people strong,.report-open{flex:none;font-size:14px;color:#a8c9ff}
+.report-open{margin-left:auto;font-weight:600}
+.report-list .panel-top{flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.report-list select{width:auto;font-size:14px}
+.report-row+.report-row{border-top-color:var(--line)}
+.report-score{display:grid;place-items:center;flex:none;border-radius:14px;min-width:62px;min-height:52px;font-size:18px;font-weight:700;background:#ffffff0d;font-variant-numeric:tabular-nums}
+.report-score[data-tone=high]{background:#3dd9ab20;color:#8ef1cc}
+.report-score[data-tone=mid]{background:#538fff30;color:#c3dbff}
+.report-score[data-tone=low]{background:#ff936525;color:#ffc4a4}
+.report-note{font-size:13px;line-height:1.55;margin-top:18px}
+@media(max-width:1160px){.report-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.report-controls button{width:max-content}}
+@media(max-width:960px){.reports .panel.report-layout{grid-template-columns:1fr}.report-people{max-height:235px;border-right:0;border-bottom:1px solid var(--line)}.report-people,.report-list{padding:16px}}
+@media(max-width:720px){.report-summary{grid-template-columns:repeat(2,1fr)}.report-summary>div:nth-child(odd){border:0;padding:0}.report-row{flex-wrap:wrap}.report-row>span:nth-child(2){flex:1;min-width:110px}.report-controls{grid-template-columns:1fr}.report-controls button{width:100%}.report-open{margin-left:0}}
