@@ -14,8 +14,10 @@ import {
   agentTitles,
   loadDraftScorecard,
   saveDraftScorecard,
+  toolsForCriterion,
   type CriterionEvaluation,
   type DraftScorecard,
+  type ToolCallLog,
 } from './evaluation';
 
 const speakerLabels: Record<SpeakerRole, string> = {
@@ -39,6 +41,12 @@ function cloneScorecard(data: DraftScorecard): DraftScorecard {
       ...data.transcript,
       segments: data.transcript.segments.map(segment => ({ ...segment })),
     },
+    tool_calls: data.tool_calls.map(item => ({
+      ...item,
+      args: { ...item.args },
+      data: item.data ? { ...item.data } : item.data,
+    })),
+    transcript_corrections: data.transcript_corrections.map(item => ({ ...item })),
   };
 }
 
@@ -52,6 +60,21 @@ function overallFrom(data: DraftScorecard): number | null {
     weights += weight;
   }
   return weights ? Math.round((100 * points) / (weights * 5)) : null;
+}
+
+function CriterionTools({ tools }: { tools: ToolCallLog[] }) {
+  if (!tools.length) return null;
+  return <div className="criterion-tools">
+    <p className="muted tool-log-label">Kullanılan tool</p>
+    <ul>{tools.map((item, index) => (
+      <li key={item.audit_id ?? `${item.tool}-${index}`}>
+        <strong>{item.tool}</strong>
+        <span className="muted">{JSON.stringify(item.args)}</span>
+        {typeof item.data?.hotel_name === 'string' ? <span>hotel_name: {item.data.hotel_name}</span> : null}
+        {item.error ? <span>{item.error}</span> : null}
+      </li>
+    ))}</ul>
+  </div>;
 }
 
 function EvidenceLinks({ ids, segments, onSelect }: {
@@ -238,6 +261,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
   }
 
   const ivr = new Set(draft?.ivr_segment_ids);
+  const corrections = new Map((draft?.transcript_corrections ?? []).map(item => [item.segment_id, item]));
   const onlyIvr = Boolean(draft?.transcript.segments.length && draft.transcript.segments.every(s => ivr.has(s.segment_id)));
   const liveScore = draft ? (dirty ? overallFrom(draft) : draft.overall_score) : null;
 
@@ -300,6 +324,30 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
               </article>
             ))}</div>
           </section> : null}
+          <section className="agent-scorecard" aria-labelledby="tool-log-title">
+            <h3 id="tool-log-title">Tool kayıtları</h3>
+            <p className="muted agent-meta">Değerlendirme sırasında AIP’nin çağırdığı OTA tool’ları.</p>
+            {draft.tool_calls.length ? <ol className="tool-log">{draft.tool_calls.map((item, index) => (
+              <li key={item.audit_id ?? `${item.tool}-${index}`} className={item.ok ? 'tool-ok' : 'tool-fail'}>
+                <div className="tool-log-top">
+                  <strong>{item.tool}</strong>
+                  <span className="muted">{item.caller}</span>
+                  <span className="score-pill" data-null={item.ok ? 'false' : 'true'}>{item.ok ? 'Başarılı' : 'Hata'}</span>
+                  <span className="muted">{Math.round(item.duration_ms)} ms</span>
+                </div>
+                <p className="muted tool-log-label">İstek</p>
+                <pre>{JSON.stringify(item.args, null, 2)}</pre>
+                {item.data ? <>
+                  {typeof item.data.hotel_name === 'string'
+                    ? <p className="tool-log-hotel">hotel_name: {item.data.hotel_name}</p>
+                    : null}
+                  <p className="muted tool-log-label">Yanıt</p>
+                  <pre>{JSON.stringify(item.data, null, 2)}</pre>
+                </> : null}
+                {item.error ? <p>{item.error}</p> : null}
+              </li>
+            ))}</ol> : <p className="muted">Bu değerlendirmede kayıtlı tool çağrısı yok.</p>}
+          </section>
           {draft.agents.map(agent => (
             <section className="agent-scorecard" key={agent.agent} aria-labelledby={`agent-${agent.agent}`}>
               <h3 id={`agent-${agent.agent}`}>{agentTitles[agent.agent] ?? agent.agent}</h3>
@@ -335,6 +383,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
                         onChange={event => updateCriterion(agent.agent, row.criterion_id, { reason: event.target.value })} />
                       : <p>{row.reason}</p>}
                     <EvidenceLinks ids={row.evidence_segment_ids} segments={draft.transcript.segments} onSelect={id => listen(id, true)} />
+                    <CriterionTools tools={toolsForCriterion(row, draft.tool_calls)} />
                   </article>
                 ))}
               </div>
@@ -369,6 +418,9 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
                     <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M2 1L11 6L2 11Z"/></svg>Dinle
                   </button>}
                 </div>
+                {corrections.get(segment.segment_id)
+                  ? <p className="stt-fix">STT düzeltmesi: {corrections.get(segment.segment_id)?.original} → {segment.text}</p>
+                  : null}
                 {editable
                   ? <FullText aria-label={`${index + 1}. bölüm metni`} value={segment.text}
                     rows={Math.min(10, Math.max(3, Math.ceil(segment.text.length / 38)))}

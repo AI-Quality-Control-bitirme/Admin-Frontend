@@ -5,6 +5,7 @@ import {
   maxUploadMb,
   recentCalls,
   rememberCall,
+  productIdPattern,
   uploadCall,
   validateAudioFile,
   type CallMetadata,
@@ -13,7 +14,7 @@ import {
 } from './calls';
 
 const dates = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const emptyMetadata: CallMetadata = { representativeId: '', externalCallId: '', callerNumber: '', calleeNumber: '' };
+const emptyMetadata: CallMetadata = { representativeId: '', productId: '', externalCallId: '', callerNumber: '', calleeNumber: '' };
 
 export function statusUrl(callId: string): string {
   return `#/calls/${encodeURIComponent(callId)}`;
@@ -58,6 +59,11 @@ export function CallUpload() {
       setSubmitError('Temsilci seçin.');
       return;
     }
+    const productId = metadata.productId.trim().toUpperCase();
+    if (!productIdPattern.test(productId)) {
+      setSubmitError('Ürün kodunu yazın. Örnek: IST-NYE veya KAZ-SUP.');
+      return;
+    }
     setUploading(true);
     setSubmitError('');
     try {
@@ -95,6 +101,18 @@ export function CallUpload() {
             </select>
           </label>
           {repError && <p role="alert">{repError}</p>}
+          <label>Ürün kodu
+            <input
+              required
+              maxLength={32}
+              placeholder="IST-NYE"
+              autoCapitalize="characters"
+              spellCheck={false}
+              disabled={uploading}
+              {...field('productId')}
+            />
+          </label>
+          <p className="hint">Değerlendirme toolları bu kodla çağrılır. İstanbul yılbaşı: IST-NYE. Kaz Dağları Superior: KAZ-SUP. Ankara termal: ANK-HB.</p>
           <label>
             Ses dosyası
             <input
@@ -128,6 +146,7 @@ export function CallUpload() {
         <p className="muted">{uploaded.fileName} transkript işlemi için sıraya alındı.</p>
         <dl className="id-list">
           <div><dt>Temsilci</dt><dd>{uploaded.representativeName}</dd></div>
+          <div><dt>Ürün kodu</dt><dd><code>{uploaded.productId}</code></dd></div>
           <div><dt>Çağrı ID</dt><dd><code>{uploaded.callId}</code></dd></div>
           <div><dt>Correlation ID</dt><dd><code>{uploaded.correlationId}</code></dd></div>
         </dl>

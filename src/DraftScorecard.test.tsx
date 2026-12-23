@@ -107,3 +107,70 @@ it('rejects a different call instead of showing fixture text', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('kullanılabilir skor kartı yok');
   expect(screen.queryByText('Karşılama')).not.toBeInTheDocument();
 });
+
+it('lists the OTA tool calls of the evaluation', async () => {
+  sessionStorage.setItem('rezona-auth-token', 'session');
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({
+    call_id: 'call-1',
+    overall_score: 80,
+    tool_calls: [{
+      audit_id: 'eval-1-1', caller: 'precheck:backfill', tool: 'get_product',
+      args: { product_id: 'IST-NYE' }, ok: true, duration_ms: 18,
+      data: { product_id: 'IST-NYE', hotel_name: 'Adempira İstanbul' },
+    }],
+    agents: [{ agent: 'product_knowledge', rubric_version: 'r', model: 'm', criteria: [
+      { criterion_id: 'PK1', score: 4, reason: '', evidence_segment_ids: [] },
+    ] }],
+    transcript: { segments: [], transcription_id: 'tx' },
+  })));
+  render(<DraftScorecardPage callId="call-1" backHref="#" />);
+
+  const section = await screen.findByRole('region', { name: 'Tool kayıtları' });
+  expect(section).toHaveTextContent('get_product');
+  expect(section).toHaveTextContent('IST-NYE');
+  expect(section).toHaveTextContent('Adempira İstanbul');
+  expect(section).toHaveTextContent('Yanıt');
+  expect(section).toHaveTextContent('Başarılı');
+  const criterion = screen.getByText('Kullanılan tool').closest('article');
+  expect(criterion).toHaveTextContent('Kullanılan tool');
+  expect(criterion).toHaveTextContent('get_product');
+  expect(criterion).toHaveTextContent('Adempira İstanbul');
+});
+
+it('does not attach tools to a criterion that does not use them', async () => {
+  sessionStorage.setItem('rezona-auth-token', 'session');
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({
+    call_id: 'call-1',
+    overall_score: 80,
+    tool_calls: [{
+      audit_id: 'eval-1-1', caller: 'precheck:backfill', tool: 'get_hotel',
+      args: { hotel_id: 'KAZ' }, ok: true, duration_ms: 8,
+      data: { hotel_id: 'KAZ', hotel_name: 'Adempira Kaz Dağları' },
+    }],
+    agents: [{ agent: 'communication', rubric_version: 'r', model: 'm', criteria: [
+      { criterion_id: 'COM2', criterion_name: 'Politeness and clarity', score: 5, reason: '', evidence_segment_ids: [],
+        tools_used: [{ tool: 'get_hotel', caller: 'precheck', args: { hotel_id: 'KAZ' }, ok: true, duration_ms: 8 }] },
+    ] }],
+    transcript: { segments: [], transcription_id: 'tx' },
+  })));
+  render(<DraftScorecardPage callId="call-1" backHref="#" />);
+  const criterion = (await screen.findByText('Politeness and clarity')).closest('article');
+  expect(criterion).not.toHaveTextContent('Kullanılan tool');
+});
+
+it('shows the STT spelling fix on the corrected segment', async () => {
+  sessionStorage.setItem('rezona-auth-token', 'session');
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({
+    call_id: 'call-1',
+    overall_score: 80,
+    transcript_corrections: [{ segment_id: 'S1', original: 'Hatice Termal Ankara, Feyziye.', text: 'Hattuşa Termal Ankara, Feyziye.' }],
+    agents: [{ agent: 'communication', rubric_version: 'r', model: 'm', criteria: [
+      { criterion_id: 'COM1', score: 4, reason: '', evidence_segment_ids: [] },
+    ] }],
+    transcript: { transcription_id: 'tx', segments: [
+      { segment_id: 'S1', start_ms: 0, end_ms: 1000, text: 'Hattuşa Termal Ankara, Feyziye.', speaker: 'representative' },
+    ] },
+  })));
+  render(<DraftScorecardPage callId="call-1" backHref="#" />);
+  expect(await screen.findByText(/STT düzeltmesi: Hatice Termal Ankara, Feyziye. → Hattuşa Termal Ankara, Feyziye./)).toBeVisible();
+});

@@ -12,6 +12,15 @@ export type CriterionEvaluation = {
   issues?: string[];
   /** Only the customer's own mistake would lower the score, so it is not counted. `reason` explains it. */
   customer_error_only?: boolean;
+  /** OTA lookups this criterion was scored against. */
+  tools_used?: ToolCallLog[];
+};
+
+/** A likely STT spelling fix applied before scoring. */
+export type TranscriptCorrection = {
+  segment_id: string;
+  original: string;
+  text: string;
 };
 
 /** A mistake of the customer. It explains the call and never lowers the score. */
@@ -28,6 +37,21 @@ export type AgentEvaluation = {
   output_tokens?: number;
 };
 
+/** One OTA lookup AIP made while scoring the call. */
+export type ToolCallLog = {
+  audit_id?: string;
+  evaluation_id?: string;
+  correlation_id?: string;
+  caller: string;
+  tool: string;
+  args: Record<string, unknown>;
+  ok: boolean;
+  data?: Record<string, unknown> | null;
+  error?: string | null;
+  error_code?: string | null;
+  duration_ms: number;
+};
+
 /** Draft scorecard bundle aligned with AIP `AgentResult` (SCRUM-60) plus transcript for evidence UX. */
 export type DraftScorecard = {
   version?: string;
@@ -39,6 +63,10 @@ export type DraftScorecard = {
   review_required: boolean;
   /** Empty on drafts from before SCRUM-98. */
   customer_errors: CustomerError[];
+  /** Empty on drafts evaluated before tool logs were stored. */
+  tool_calls: ToolCallLog[];
+  /** Empty when precheck left the STT text unchanged. */
+  transcript_corrections: TranscriptCorrection[];
   agents: AgentEvaluation[];
   transcript: CallTranscript;
 };
@@ -68,6 +96,8 @@ type ApiPayload = {
   overall_score?: number | null;
   review_required?: boolean;
   customer_errors?: CustomerError[];
+  tool_calls?: ToolCallLog[];
+  transcript_corrections?: TranscriptCorrection[];
   agents: AgentEvaluation[];
   transcript: ApiTranscript;
 };
@@ -96,6 +126,8 @@ function fromApi(raw: ApiPayload, callId: string): DraftScorecard {
     review_required: Boolean(raw.review_required),
     customer_errors: raw.customer_errors ?? [],
     ivr_segment_ids: raw.ivr_segment_ids ?? [],
+    tool_calls: raw.tool_calls ?? [],
+    transcript_corrections: raw.transcript_corrections ?? [],
     agents: raw.agents,
     transcript: toTranscript(raw.transcript),
   };
@@ -135,3 +167,26 @@ export const agentTitles: Record<string, string> = {
   procedure: 'Prosedür',
   problem_resolution: 'Çözüm',
 };
+
+const criterionTools: Record<string, string[]> = {
+  COM1: ['get_hotel', 'get_product'],
+  PK1: ['get_product', 'get_availability'],
+  PK2: ['get_product', 'get_hotel'],
+  PRC1: ['get_procedure'],
+  PRC2: ['get_procedure'],
+  PRC3: ['get_procedure'],
+  SAL1: ['get_product', 'get_availability'],
+  SAL2: ['get_product', 'get_availability'],
+  RES1: ['get_procedure'],
+  RES2: ['get_procedure'],
+};
+
+export function toolsForCriterion(
+  criterion: CriterionEvaluation,
+  toolCalls: ToolCallLog[],
+): ToolCallLog[] {
+  const wanted = criterionTools[criterion.criterion_id];
+  if (!wanted) return [];
+  const source = criterion.tools_used?.length ? criterion.tools_used : toolCalls;
+  return source.filter(item => wanted.includes(item.tool));
+}
