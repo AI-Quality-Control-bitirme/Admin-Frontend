@@ -370,3 +370,37 @@ button:disabled{opacity:.6;cursor:not-allowed;transform:none}
 .ready-field{margin:20px 0}
 @media(max-width:720px){.criterion-main{grid-template-columns:minmax(0,1fr)}}
 .hint+.agent-list,.hint+.criterion-stack,.hint+.choice-list{margin-top:14px}
+.score-review > .panel.score-transcript { margin-top:0; scroll-padding-block:18px }
+.score-review .score-transcript h2,.score-review .agent-scorecard h3 {margin:0 0 4px;font-size:clamp(18px,2vw,24px);line-height:1.2;letter-spacing:-.035em}
+.score-review .score-transcript > p {margin:0}
+.recording {position:sticky;top:10px;z-index:5;display:flex;align-items:center;gap:clamp(8px,1.2vw,20px);padding:14px 20px;margin-top:16px;border-radius:17px;border:1px solid #ffffff28;background:linear-gradient(115deg,#253352f5,#101827f5);box-shadow:0 8px 24px #05091724;backdrop-filter:blur(22px);color:#eef4ff;font-size:14px;font-variant-numeric:tabular-nums}
+.recording button,.recording select,.listen-part {display:inline-flex;align-items:center;justify-content:center;gap:5px;border-radius:10px;border:1px solid #ffffff24;background:#ffffff0c;color:inherit;font:inherit;font-weight:600;padding:8px 10px;cursor:pointer}
+.recording .rec-play {border-radius:50%;width:44px;height:44px;flex:none;background:linear-gradient(140deg,#537bff,#394fc0);box-shadow:0 3px 14px #253eae55}
+.recording input[type=range] {flex:1;min-width:50px;width:auto;height:24px;margin:0;padding:0;accent-color:#85afff;cursor:pointer}
+.recording option {color:#111}
+.score-transcript .listen-part {margin-left:auto;padding:5px 10px;border-radius:20px;background:#628fff1a;border-color:#88aeff42;color:#accbff;font-size:13px}
+.recording button:hover,.score-transcript .listen-part:hover {background:#4567d7;color:white}
+.recording :disabled,.listen-part:disabled {opacity:.5;cursor:default}
+.score-review .speaker-segments li.segment-highlight {border-color:#89b3ff;background:#4c78db38}
+@media(max-width:1050px){.recording strong{display:none}}
+@media(max-width:820px){.recording{flex-wrap:wrap;padding:10px;gap:8px}.recording input[type=range]{order:2;flex-basis:100%}.recording .rec-play{width:34px;height:34px}.recording button,.recording select{padding:5px}.recording span+span:before{content:'/ '}.recording select{margin-left:auto}}
+.score-review .score-transcript {max-height:none;overflow:visible}
+.score-review .speaker-segments,.score-review .criterion-stack,.score-review .evidence-links {grid-template-columns:minmax(0,1fr)}
+.score-review textarea {max-height:none;overflow:hidden;resize:none;box-sizing:border-box;field-sizing:fixed}
+.score-review .link-button,.score-review .speaker-segments p {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;max-width:100%}
+.score-review .speaker-segments li {scroll-margin-top:110px}
+.recording .rec-speed {min-width:58px;color:#bed3ff;background:#6085ff24;border-color:#89abff55}
+
+/* Keep the score column independent of transcript length. */
+.score-review {align-items:start}
+.score-review .evidence-links {
+  max-height:9.6em;
+  overflow-y:auto;
+  margin-top:6px;
+  padding-right:6px;
+  scrollbar-width:thin;
+  scrollbar-color:#829ac3 transparent;
+}
+.score-review .evidence-links .link-button {font-size:.94em;line-height:1.4}
+.score-transcript .speaker-segments li.ivr {border-color:#b28bff77;background:#9864ff14}
+.score-transcript .ivr-label {color:#dac4ff;font-size:14px}

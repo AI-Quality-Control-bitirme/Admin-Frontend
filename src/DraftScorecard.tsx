@@ -1,5 +1,6 @@
 import { apiFetch } from './api';
-import { useEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
+import { Recording, type Playback } from './Recording';
 import { Icon } from './Icon';
 import {
   fetchCallStatus,
@@ -60,12 +61,32 @@ function EvidenceLinks({ ids, segments, onSelect }: {
   return <ul className="evidence-links">{ids.map(id => {
     const segment = segments.find(item => item.segment_id === id);
     const label = segment
-      ? `${formatTime(segment.start_ms)} · ${segment.text.slice(0, 42)}${segment.text.length > 42 ? '…' : ''}`
+      ? `${formatTime(segment.start_ms)} · ${segment.text}`
       : id;
     return <li key={id}>
       <button type="button" className="link-button" onClick={() => onSelect(id)}>{label}</button>
     </li>;
   })}</ul>;
+}
+
+function FullText(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const fit = () => {
+      el.style.height = 'auto';
+      el.style.height = (el.scrollHeight + el.offsetHeight - el.clientHeight) + 'px';
+    };
+    fit();
+    if (typeof ResizeObserver === 'undefined') return;
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (width !== el.clientWidth) { width = el.clientWidth; fit(); }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [props.value]);
+  return <textarea {...props} ref={ref} rows={1} />;
 }
 
 export function DraftScorecardPage({ callId, backHref, canEdit = false, canPublish = false }: {
@@ -90,10 +111,21 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
       setNotice(cause instanceof Error ? cause.message : 'Yayınlanamadı.');
     } finally { setBusy(null); }
   }
+  const player = useRef<Playback>(null);
+  const [ready, setReady] = useState(false);
+  const rows = useRef(new Map<string, HTMLLIElement>());
+  function listen(id: string, fromEvidence: boolean) {
+    const part = draft?.transcript.segments.find(s => s.segment_id === id);
+    if (!part) return;
+    setHighlighted(id);
+    if (fromEvidence) rows.current.get(id)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    player.current?.playAt(part.start_ms);
+  }
   const editable = Boolean(canEdit && callId);
 
   useEffect(() => {
     const controller = new AbortController();
+    setHighlighted(null);
     setSaved(null);
     setDraft(null);
     setError('');
@@ -205,6 +237,8 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
     }
   }
 
+  const ivr = new Set(draft?.ivr_segment_ids);
+  const onlyIvr = Boolean(draft?.transcript.segments.length && draft.transcript.segments.every(s => ivr.has(s.segment_id)));
   const liveScore = draft ? (dirty ? overallFrom(draft) : draft.overall_score) : null;
 
   return <>
@@ -231,7 +265,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
           </div>
           <div>
             <p className="muted">Çağrı türü</p>
-            <h2>{draft.call_type || 'enquiry'}</h2>
+            <h2>{onlyIvr ? 'Telesekreter' : draft.call_type || 'enquiry'}</h2>
             <p className="muted">{draft.review_required ? 'İnceleme gerekli' : 'İnceleme gerekmiyor'}</p>
           </div>
         </div>
@@ -250,24 +284,26 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
           </button>
         </div> : <span className="draft-badge" role="status">AI taslağı — onaylanmadı</span>}
       </section>
+      {callId && <Recording key={callId} ref={player} callId={callId} onReady={setReady} />}
       {notice ? <p className="score-notice" role="status">{notice}</p> : null}
 
       <div className="score-review">
         <section className="panel reveal" aria-label="Kriter puanları">
+          {onlyIvr && <p>Yalnızca otomatik anons var. Puan hesaplanmadı.</p>}
           {draft.customer_errors.length ? <section className="agent-scorecard" aria-labelledby="customer-errors">
             <h3 id="customer-errors">Müşteri kaynaklı durumlar</h3>
             <p className="muted agent-meta">Bunlar müşterinin hatalarıdır; temsilcinin puanını düşürmez.</p>
             <div className="criterion-stack">{draft.customer_errors.map((item, index) => (
               <article className="criterion-card" key={index}>
                 <p>{item.description}</p>
-                <EvidenceLinks ids={item.evidence_segment_ids} segments={draft.transcript.segments} onSelect={setHighlighted} />
+                <EvidenceLinks ids={item.evidence_segment_ids} segments={draft.transcript.segments} onSelect={id => listen(id, true)} />
               </article>
             ))}</div>
           </section> : null}
           {draft.agents.map(agent => (
             <section className="agent-scorecard" key={agent.agent} aria-labelledby={`agent-${agent.agent}`}>
               <h3 id={`agent-${agent.agent}`}>{agentTitles[agent.agent] ?? agent.agent}</h3>
-              <p className="muted agent-meta" title={agent.rubric_version}>{`Rubric ${agent.rubric_version.slice(0, 12)} · ${agent.model}`}</p>
+              <p className="muted agent-meta" title={agent.rubric_version}>{`Rubric ${agent.rubric_version.slice(0, 12)}`}</p>
               <div className="criterion-stack">
                 {agent.criteria.map(row => (
                   <article className="criterion-card" key={row.criterion_id}>
@@ -294,11 +330,11 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
                         </span>}
                     </div>
                     {editable
-                      ? <textarea aria-label={`${row.criterion_name ?? row.criterion_id} gerekçesi`}
+                      ? <FullText aria-label={`${row.criterion_name ?? row.criterion_id} gerekçesi`}
                         value={row.reason} rows={3}
                         onChange={event => updateCriterion(agent.agent, row.criterion_id, { reason: event.target.value })} />
                       : <p>{row.reason}</p>}
-                    <EvidenceLinks ids={row.evidence_segment_ids} segments={draft.transcript.segments} onSelect={setHighlighted} />
+                    <EvidenceLinks ids={row.evidence_segment_ids} segments={draft.transcript.segments} onSelect={id => listen(id, true)} />
                   </article>
                 ))}
               </div>
@@ -311,20 +347,30 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
           <p className="muted">{editable ? 'Konuşmacıyı ve metni düzeltin. Kaydet skorları da saklar; yeniden değerlendir yeni rapor üretir.' : 'Kanıt bağlantısına tıkladığınızda ilgili bölüm vurgulanır.'}</p>
           <ol className="speaker-segments">
             {draft.transcript.segments.map((segment, index) => (
-              <li key={segment.segment_id} data-segment-id={segment.segment_id}
-                className={`${segment.speaker}${highlighted === segment.segment_id ? ' segment-highlight' : ''}`}>
+              <li key={segment.segment_id} ref={node => {
+                  if (node) rows.current.set(segment.segment_id, node);
+                  else rows.current.delete(segment.segment_id);
+                }} data-segment-id={segment.segment_id}
+                className={`${ivr.has(segment.segment_id) ? 'ivr' : segment.speaker}${highlighted === segment.segment_id ? ' segment-highlight' : ''}`}>
                 <div className="speaker-meta">
                   <span className="muted">{formatTime(segment.start_ms)} – {formatTime(segment.end_ms)}</span>
-                  {editable
+                  {ivr.has(segment.segment_id)
+                    ? <strong className="ivr-label">Telesekreter · Puan dışı</strong>
+                    : editable
                     ? <select aria-label={`${index + 1}. bölümün konuşmacısı`} value={segment.speaker}
                       onChange={event => updateSegment(segment.segment_id, { speaker: event.target.value as SpeakerRole })}>
                       <option value="representative">{speakerLabels.representative}</option>
                       <option value="customer">{speakerLabels.customer}</option>
                     </select>
                     : <strong>{speakerLabels[segment.speaker]}</strong>}
+                  {callId && <button type="button" className="listen-part" disabled={!ready}
+                    aria-label={formatTime(segment.start_ms) + ' bölümünü dinle'}
+                    onClick={() => listen(segment.segment_id, false)}>
+                    <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M2 1L11 6L2 11Z"/></svg>Dinle
+                  </button>}
                 </div>
                 {editable
-                  ? <textarea aria-label={`${index + 1}. bölüm metni`} value={segment.text}
+                  ? <FullText aria-label={`${index + 1}. bölüm metni`} value={segment.text}
                     rows={Math.min(10, Math.max(3, Math.ceil(segment.text.length / 38)))}
                     onChange={event => updateSegment(segment.segment_id, { text: event.target.value })} />
                   : <p>{segment.text}</p>}
