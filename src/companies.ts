@@ -1,6 +1,6 @@
 import { apiFetch } from './api';
 
-export type CompanyMemberRole = 'Company Admin' | 'HR' | 'Operator';
+export type CompanyMemberRole = 'Company Admin' | 'Kalite Analisti' | 'Temsilci';
 
 export type CompanyMember = {
   id: string;
@@ -56,8 +56,8 @@ type ApiCompanyDetail = ApiCompanySummary & {
 
 const apiRoleLabels: Record<string, CompanyMemberRole> = {
   company_admin: 'Company Admin',
-  hr: 'HR',
-  operator: 'Operator',
+  hr: 'Kalite Analisti',
+  operator: 'Temsilci',
 };
 
 function mapApiUser(user: ApiUser): CompanyMember {
@@ -65,7 +65,7 @@ function mapApiUser(user: ApiUser): CompanyMember {
     id: user.id,
     fullName: user.full_name,
     email: user.email,
-    role: apiRoleLabels[user.role] ?? 'Operator',
+    role: apiRoleLabels[user.role] ?? 'Temsilci',
     isActive: user.is_active,
     createdAt: user.created_at,
   };

@@ -369,8 +369,8 @@ export function SuperAdminCompanyDetail({ companyId }: { companyId: string }) {
   }
 
   const activeUsers = detail.users.filter(user => user.isActive).length;
-  const hrCount = detail.users.filter(user => user.role === 'HR').length;
-  const operatorCount = detail.users.filter(user => user.role === 'Operator').length;
+  const hrCount = detail.users.filter(user => user.role === 'Kalite Analisti').length;
+  const operatorCount = detail.users.filter(user => user.role === 'Temsilci').length;
 
   return (
     <>
@@ -409,7 +409,7 @@ export function SuperAdminCompanyDetail({ companyId }: { companyId: string }) {
             <div>
               <dt>Kullanıcı özeti</dt>
               <dd>
-                {detail.userCount} toplam · {activeUsers} aktif ({hrCount} HR, {operatorCount} Operator)
+                {detail.userCount} toplam · {activeUsers} aktif ({hrCount} Kalite Analisti, {operatorCount} Temsilci)
               </dd>
             </div>
           </dl>

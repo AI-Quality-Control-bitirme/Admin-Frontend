@@ -45,7 +45,7 @@ afterEach(() => history.replaceState(null, '', '#/login'));
 it.each([
   ['company_admin', '#/admin', 'Filtrelere uygun kullanıcı bulunamadı.'],
   ['company_admin', '#/admin/users', 'Filtrelere uygun kullanıcı bulunamadı.'],
-  ['company_admin', '#/admin/reports', /Henüz operatör yok/],
+  ['company_admin', '#/admin/reports', /Henüz temsilci yok/],
   ['hr', '#/hr', 'Takım ataması bekleniyor.'],
   ['operator', '#/operator', 'Atama bekliyor'],
 ])('does not guess before the directory arrives: %s %s', async (role, hash, guess) => {

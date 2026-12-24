@@ -55,7 +55,7 @@ export function PerformanceReport({users, teams, params}: Props) {
     return () => controller.abort();
   }, [revision]);
 
-  const operators = users.filter(u => u.role === 'Operator');
+  const operators = users.filter(u => u.role === 'Temsilci');
   const byId = new Map(operators.map(u => [u.id, u]));
   const members = operators.filter(u => !team || (u.teamId || 'none') === team)
     .sort((a,b) => a.name.localeCompare(b.name,'tr'));
@@ -128,7 +128,7 @@ export function PerformanceReport({users, teams, params}: Props) {
             <span><b>{u.name}</b><small>{u.team || 'Takımsız'} · {count} kart</small></span>
             <strong>{score(average)}</strong>
           </button>)}
-          {!members.length && <p className="muted">{team ? 'Bu takımda çalışan bulunamadı.' : 'Henüz operatör yok.'} <a href="#/admin/users">Kullanıcıları yönet</a></p>}
+          {!members.length && <p className="muted">{team ? 'Bu takımda çalışan bulunamadı.' : 'Henüz temsilci yok.'} <a href="#/admin/users">Kullanıcıları yönet</a></p>}
           {!team && groups.has('unassigned') && <button type="button" aria-pressed={person==='unassigned'}
             onClick={()=>change({person:person==='unassigned'?'':'unassigned'})}><span><b>Atanmamış</b><small>Çalışan bilgisi olmayan kartlar</small></span>
             <strong>{groups.get('unassigned')!.length} kart</strong></button>}

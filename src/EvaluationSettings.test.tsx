@@ -48,7 +48,7 @@ function api(agents: unknown[]) {
 async function openCommunication() {
   const user = userEvent.setup();
   render(<EvaluationSettings />);
-  await user.click(await screen.findByRole('button', { name: /İletişim/ }));
+  await user.click(await screen.findByRole('button', { name: /İletişim.*kriter/ }));
   return user;
 }
 
@@ -72,12 +72,33 @@ describe('EvaluationSettings', () => {
 
     await user.click(screen.getByRole('button', { name: 'Ürün ve fiyat ekle' }));
 
-    expect(await screen.findByRole('button', { name: /Ürün ve fiyat/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Ürün ve fiyat.*kriter/ })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Hazır ajanlar' })).not.toBeInTheDocument();
     expect(bodies).toEqual([{ agents: [
       { agent: 'communication', rules: ['nazik ol'], tools: [] },
       { agent: 'product_knowledge', rules: [], tools: [] },
     ] }]);
+  });
+
+  it('removes a used agent and offers it again', async () => {
+    const bodies = api([communication]);
+    const user = userEvent.setup();
+    render(<EvaluationSettings />);
+
+    await user.click(await screen.findByRole('button', { name: 'İletişim ajanını sil' }));
+    expect(screen.getByRole('heading', { name: 'İletişim silinsin mi?' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    expect(screen.getByRole('button', { name: /İletişim.*kriter/ })).toBeInTheDocument();
+    expect(bodies).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'İletişim ajanını sil' }));
+    await user.click(screen.getByRole('button', { name: 'Sil' }));
+
+    expect(await screen.findByText('Henüz kullanılan ajan yok.')).toBeInTheDocument();
+    expect(bodies).toEqual([{ agents: [] }]);
+
+    await user.click(screen.getByRole('button', { name: 'Ajan ekle' }));
+    expect(screen.getByRole('button', { name: 'İletişim ekle' })).toBeInTheDocument();
   });
 
   it('marks what the company changed and never shows the prompt', async () => {

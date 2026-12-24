@@ -39,8 +39,8 @@ const tokenKey = 'rezona-auth-token';
 const roleLabels: Record<ApiRole, Role> = {
   super_admin: 'Super Admin',
   company_admin: 'Company Admin',
-  hr: 'HR',
-  operator: 'Operator',
+  hr: 'Kalite Analisti',
+  operator: 'Temsilci',
 };
 
 export function apiBaseUrl(): string {
