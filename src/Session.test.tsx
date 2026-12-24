@@ -29,6 +29,7 @@ it('redirects expired sessions before rendering the workspace', async () => {
   expect(await screen.findByText('Giriş yap')).toBeVisible();
   expect(sessionStorage.getItem(key)).toBeNull();
   expect(location.hash).toBe('#/login');
+  expect(screen.getByText(/Oturumun sona erdi/)).toBeVisible();
 });
 
 it('removes the workspace and recent calls on a protected 401', async () => {
@@ -48,6 +49,7 @@ it('blocks history navigation after logout', async () => {
   await userEvent.click(await screen.findByLabelText('Hesap menüsü'));
   await userEvent.click(screen.getByText('Çıkış yap'));
   await screen.findByText('Giriş yap');
+  expect(screen.queryByText(/Oturumun sona erdi/)).toBeNull();
   await act(async () => {
     const changed = new Promise(resolve => window.addEventListener('popstate', resolve, { once: true }));
     history.back();
@@ -120,4 +122,29 @@ it('lets a Company Admin correct speakers on the call page', async () => {
   });
   render(<App />);
   expect(await screen.findByRole('combobox', { name: '1. bölümün konuşmacısı' })).toBeEnabled();
+});
+
+it.each([
+  ['the same account', '1', '#/operator?view=profile'],
+  ['another account', '9', '#/operator'],
+])('returns %s to the right page after the session ended', async (_, id, hash) => {
+  const fetch = openPanel();
+  await screen.findByLabelText('Hesap menüsü');
+  history.replaceState(null, '', '#/operator?view=profile');
+  fetch.mockResolvedValueOnce(reply({}, 401));
+  await act(async () => { await protectedFetch('/calls'); });
+  expect(await screen.findByText(/Oturumun sona erdi/)).toBeVisible();
+
+  fetch.mockResolvedValueOnce(reply({ ...account, user: { ...account.user, id }, access_token: token(300) }));
+  await userEvent.type(screen.getByLabelText('E-posta'), 'alex@example.com');
+  await userEvent.type(screen.getByLabelText('Parola'), 'test-password');
+  await userEvent.click(screen.getByRole('button', { name: 'Giriş yap' }));
+  expect(await screen.findByLabelText('Hesap menüsü')).toBeVisible();
+  expect(location.hash).toBe(hash);
+
+  // A later logout is not the end of a session.
+  await userEvent.click(screen.getByLabelText('Hesap menüsü'));
+  await userEvent.click(screen.getByText('Çıkış yap'));
+  await screen.findByRole('button', { name: 'Giriş yap' });
+  expect(screen.queryByText(/Oturumun sona erdi/)).toBeNull();
 });

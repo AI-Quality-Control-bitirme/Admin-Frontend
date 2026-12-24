@@ -1,5 +1,6 @@
 import { apiFetch } from './api';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ErrorBox } from './ErrorBox';
 import { Icon } from './Icon';
 import {
   leavePageMessage,
@@ -31,16 +32,19 @@ export function statusUrl(callId: string): string {
 
 export function CallUpload() {
   const [reps, setReps] = useState<{ id: string; full_name: string }[]>([]);
+  const [noReps, setNoReps] = useState(false);
   const [repError, setRepError] = useState('');
+  const [repRound, setRepRound] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
+    setRepError('');
     apiFetch<typeof reps>('/representatives', { signal: controller.signal })
       .then(rows => {
         setReps(rows);
-        if (!rows.length) setRepError('Aktif temsilci bulunamadı.');
+        setNoReps(!rows.length);
       }).catch(error => { if (!controller.signal.aborted) setRepError(error.message); });
     return () => controller.abort();
-  }, []);
+  }, [repRound]);
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState('');
   const [metadata, setMetadata] = useState(emptyMetadata());
@@ -109,7 +113,8 @@ export function CallUpload() {
               {reps.map(rep => <option key={rep.id} value={rep.id}>{rep.full_name}</option>)}
             </select>
           </label>
-          {repError && <p role="alert">{repError}</p>}
+          {noReps && <p role="alert">Aktif temsilci bulunamadı.</p>}
+          {repError && <ErrorBox title="Temsilciler alınamadı" message={repError} onRetry={() => setRepRound(value => value + 1)} />}
           <label>Ürün kodu
             <input
               required

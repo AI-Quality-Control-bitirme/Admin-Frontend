@@ -70,6 +70,6 @@ it('keeps the edited text when saving fails', async () => {
   await user.type(screen.getByLabelText('Prompt'), ' EK');
   await user.click(screen.getByRole('button', { name: 'Kaydet' }));
 
-  expect(await screen.findByRole('alert')).toHaveTextContent('refused');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Girilen bilgiler geçersiz.');
   expect(screen.getByLabelText('Prompt')).toHaveValue('ESKİ EK');
 });

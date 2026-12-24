@@ -1,4 +1,4 @@
-import { protectedFetch as apiFetch } from './auth';
+import { apiFetch } from './api';
 import type { CallTranscript, SpeakerRole, TranscriptSegment } from './calls';
 
 export type CriterionEvaluation = {
@@ -165,36 +165,28 @@ function fromApi(raw: ApiPayload, callId: string): DraftScorecard {
 
 export async function loadDraftScorecard(callId?: string, signal?: AbortSignal): Promise<DraftScorecard> {
   if (!callId) throw new Error('Çağrı kimliği gerekli.');
-  const response = await apiFetch(`/calls/${encodeURIComponent(callId)}/evaluation/draft`, { signal });
-  if (!response.ok) throw new Error('Taslak skor kartı alınamadı.');
-  return fromApi(await response.json(), callId);
+  return fromApi(await apiFetch<ApiPayload>(`/calls/${encodeURIComponent(callId)}/evaluation/draft`, { signal },
+    { 409: 'Bu çağrının hazır bir skor kartı yok.' }), callId);
 }
 
 const versionsPath = (callId: string) => `/calls/${encodeURIComponent(callId)}/evaluation/versions`;
 
 export async function loadVersions(callId: string, signal?: AbortSignal): Promise<EvaluationVersion[]> {
-  const response = await apiFetch(versionsPath(callId), { signal });
-  if (!response.ok) throw new Error('Versiyonlar alınamadı.');
-  return response.json();
+  return apiFetch<EvaluationVersion[]>(versionsPath(callId), { signal });
 }
 
 export async function loadVersion(callId: string, number: number): Promise<DraftScorecard> {
-  const response = await apiFetch(`${versionsPath(callId)}/${number}`);
-  if (!response.ok) throw new Error('Versiyon açılamadı.');
-  return fromApi(await response.json(), callId);
+  return fromApi(await apiFetch<ApiPayload>(`${versionsPath(callId)}/${number}`), callId);
 }
 
 export async function makeVersionCurrent(callId: string, number: number): Promise<DraftScorecard> {
-  const response = await apiFetch(`${versionsPath(callId)}/${number}/use`, { method: 'POST' });
-  if (response.status === 409) throw new Error('Değerlendirme sürerken versiyon değiştirilemez.');
-  if (!response.ok) throw new Error('Versiyon değiştirilemedi.');
-  return fromApi(await response.json(), callId);
+  return fromApi(await apiFetch<ApiPayload>(`${versionsPath(callId)}/${number}/use`, { method: 'POST' },
+    { 409: 'Değerlendirme sürerken versiyon değiştirilemez.' }), callId);
 }
 
 export async function saveDraftScorecard(callId: string, data: DraftScorecard): Promise<DraftScorecard> {
-  const response = await apiFetch(`/calls/${encodeURIComponent(callId)}/evaluation/draft`, {
+  return fromApi(await apiFetch<ApiPayload>(`/calls/${encodeURIComponent(callId)}/evaluation/draft`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       version_number: data.version_number,
       agents: data.agents.map(agent => ({
@@ -206,9 +198,7 @@ export async function saveDraftScorecard(callId: string, data: DraftScorecard): 
         })),
       })),
     }),
-  });
-  if (!response.ok) throw new Error('Skor kartı kaydedilemedi.');
-  return fromApi((await response.json()) as ApiPayload, callId);
+  }), callId);
 }
 
 
@@ -239,6 +229,13 @@ export function scoreTone(score: number | null): 'high' | 'mid' | 'low' | 'empty
   if (score >= 85) return 'high';
   if (score >= 60) return 'mid';
   return 'low';
+}
+
+/** The same colours for the 0–5 score of one criterion. */
+export function criterionTone(score: number | null): 'high' | 'mid' | 'low' | 'empty' {
+  if (score === null) return 'empty';
+  if (score >= 4) return 'high';
+  return score <= 2 ? 'low' : 'mid';
 }
 
 export function weightedScore(rows: { score: number | null; weight?: number }[]): number | null {

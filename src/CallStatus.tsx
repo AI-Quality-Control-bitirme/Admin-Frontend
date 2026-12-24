@@ -1,9 +1,10 @@
 import { loadDraftScorecard, readableEvaluationError } from './evaluation';
 import { useEffect, useState } from 'react';
+import { ErrorBox } from './ErrorBox';
+import { ApiError } from './errors';
 import { Icon } from './Icon';
 import { SpeakerTranscript } from './SpeakerTranscript';
 import {
-  ApiError,
   fetchCallStatus,
   fetchTranscript,
   isTransient,
@@ -149,14 +150,11 @@ export function CallStatusPage({ callId, pollMs = statusPollMs, canEditSpeakers 
     </div>
 
     {error ? <section className="panel reveal">
-      <div className="state-box state-error" role="alert">
-        <span className="state-icon"><Icon name="alert" /></span>
-        <h3>Durum alınamadı</h3>
-        <p>{error}</p>
-      </div>
+      <ErrorBox title="Durum alınamadı" message={error} onRetry={() => setRound(value => value + 1)} />
     </section> : !status ? <section className="panel reveal" aria-busy="true">
       <div className="skeleton-list"><div className="skeleton-row" /><div className="skeleton-row" /></div>
       <p className="muted">Çağrı durumu yükleniyor…</p>
+      {warning ? <p className="message" role="alert">{warning}</p> : null}
     </section> : <>
       <section className="panel reveal" aria-labelledby="status-title">
         <div className="panel-top call-top">

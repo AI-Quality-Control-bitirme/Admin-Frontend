@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { registerCompany, signIn, type Session } from './auth';
 
-export function SignIn({ onSuccess }: { onSuccess: (session: Session) => void }) {
+export function SignIn({ onSuccess, sessionEnded }: { onSuccess: (session: Session) => void; sessionEnded: boolean }) {
   const [registering, setRegistering] = useState(() => location.hash === '#/register');
   const [companyName, setCompanyName] = useState('');
   const [fullName, setFullName] = useState('');
@@ -52,6 +52,7 @@ export function SignIn({ onSuccess }: { onSuccess: (session: Session) => void })
         <p>{registering
           ? 'Şirketini ve ilk Company Admin hesabını tek adımda oluştur.'
           : 'E-posta ve parolanla çalışma alanına eriş.'}</p>
+        {sessionEnded && !registering ? <p className="message" role="status">Oturumun sona erdi. Devam etmek için yeniden giriş yap.</p> : null}
       </div>
       <form onSubmit={submit}>
         {registering ? <>

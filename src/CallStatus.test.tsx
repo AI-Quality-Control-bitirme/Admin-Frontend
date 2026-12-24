@@ -108,6 +108,25 @@ describe('CallStatusPage', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('lets the person ask again after an error', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(json(403, { detail: 'Insufficient permissions' }))
+      .mockResolvedValueOnce(json(200, status('transcribed', { is_terminal: true })))
+      .mockResolvedValueOnce(json(200, transcript));
+    render(<CallStatusPage callId={callId} pollMs={5} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bu işlem için yetkiniz yok.');
+    fireEvent.click(screen.getByRole('button', { name: 'Tekrar dene' }));
+    expect(await screen.findByText(transcript.transcript_text)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says that the server is down before the first answer', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(500, {}));
+    render(<CallStatusPage callId={callId} pollMs={5} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sunucuda bir sorun oluştu. Biraz sonra tekrar deneyin. Yeniden deneniyor…');
+    expect(screen.getByText('Çağrı durumu yükleniyor…')).toBeInTheDocument();
+  });
+
   it('loads the transcript once and keeps polling through evaluation', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(json(200, status('transcribed')))
@@ -243,7 +262,7 @@ describe('CallStatusPage', () => {
       .mockResolvedValueOnce(json(kind === 'missing' ? 409 : 200, draft));
     render(<CallStatusPage callId={callId} />);
     await screen.findByText(transcript.transcript_text);
-    expect(request.mock.calls[2][0]).toBe('http://admin.test/calls/' + callId + '/evaluation/draft');
+    await waitFor(() => expect(request.mock.calls[2]?.[0]).toBe('http://admin.test/calls/' + callId + '/evaluation/draft'));
     expect(screen.queryByText('Demo skor kartı')).toBeNull();
     if (kind === 'ready') {
       expect(await screen.findByRole('link', { name: 'Skor kartına git' }))

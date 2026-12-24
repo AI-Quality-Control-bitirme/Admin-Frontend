@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from './api';
 import { CriteriaEditor, criteriaError, toDraft, toInput, type CompanyCriterion, type Criterion, type CriterionDraft, type CriterionInput } from './CriteriaEditor';
+import { ErrorBox } from './ErrorBox';
 import { Icon } from './Icon';
 
 type CatalogItem = { key: string; title: string };
@@ -213,8 +214,7 @@ export function EvaluationSettings() {
 
   if (status === 'loading') return <p className="empty">Ajan kataloğu yükleniyor…</p>;
   if (status === 'error' && !openKey) return <div className="panel">
-    <p className="message" role="alert">{error}</p>
-    <button type="button" className="secondary" onClick={() => setReloadKey(count => count + 1)}>Yeniden dene</button>
+    <ErrorBox title="Ayarlar alınamadı" message={error} onRetry={() => setReloadKey(count => count + 1)} />
   </div>;
   if (!catalog.agents.length) return <p className="empty">Hazır ajan yok.</p>;
 

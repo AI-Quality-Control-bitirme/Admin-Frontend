@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fetchCallList, type CallListItem } from './calls';
+import { scoreTone } from './evaluation';
 import type { Team, User } from './users';
 import './reports.css';
 const dateTime = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
@@ -140,7 +141,7 @@ export function PerformanceReport({users, teams, params}: Props) {
           {!scope.length ? <p className="empty">Bu seçim için yayınlanmış skor kartı yok.</p> :
           <div className="report-rows" key={team+person+sort}>{scope.map(c => <a className="report-row" key={c.callId}
             href={'#/calls/'+encodeURIComponent(c.callId)+'/scorecard?'+query}>
-            <span className="report-score" data-tone={c.overallScore === null ? 'none' : c.overallScore >= 85 ? 'high' : c.overallScore >= 60 ? 'mid' : 'low'}>{score(c.overallScore)}</span>
+            <span className="report-score" data-tone={scoreTone(c.overallScore)}>{score(c.overallScore)}</span>
             <span><b>{c.fileName}</b><small>{byId.get(c.representativeId || '')?.name || c.representativeName || 'Atanmamış'} · {types[c.callType || ''] || c.callType || 'Tür belirtilmedi'}</small>
               <small>{dateTime.format(new Date(c.uploadedAt))}{c.productId ? ' · '+c.productId : ''}</small></span>
             <span className="report-open"><span>Dinle</span> ›</span>

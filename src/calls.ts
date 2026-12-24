@@ -1,4 +1,5 @@
-import { protectedFetch } from './auth';
+import { apiFetch } from './api';
+import { ApiError } from './errors';
 
 export type CallStage = 'uploaded' | 'transcribing' | 'transcribed' | 'evaluating' | 'evaluation_complete' | 'failed';
 
@@ -162,54 +163,6 @@ export function validateAudioFile(file: File | null | undefined): string | null 
   return null;
 }
 
-export class ApiError extends Error {
-  constructor(message: string, readonly status: number) {
-    super(message);
-    this.name = 'ApiError';
-  }
-}
-
-const statusMessages: Record<number, string> = {
-  401: 'Oturum süresi doldu. Lütfen yeniden giriş yapın.',
-  403: 'Bu hesabın çağrı kaydı yükleme ve izleme yetkisi yok.',
-  404: 'Çağrı kaydı bulunamadı.',
-  413: `Dosya ${maxUploadMb} MB sınırını aşıyor.`,
-  415: unsupportedAudioMessage,
-  422: 'Dosya veya çağrı bilgileri geçersiz.',
-  502: 'Ses servisine şu anda ulaşılamıyor. Biraz sonra tekrar deneyin.',
-};
-
-async function readDetail(response: Response): Promise<unknown> {
-  try {
-    return ((await response.json()) as { detail?: unknown }).detail;
-  } catch {
-    return undefined;
-  }
-}
-
-function detailText(detail: unknown): string {
-  if (typeof detail === 'string') return detail;
-  if (Array.isArray(detail)) {
-    return detail.map(item => (item as { msg?: string })?.msg).filter(Boolean).join(' ');
-  }
-  return '';
-}
-
-async function toApiError(response: Response): Promise<ApiError> {
-  const detail = detailText(await readDetail(response));
-  const base = statusMessages[response.status] ?? `İşlem tamamlanamadı (HTTP ${response.status}).`;
-  return new ApiError(detail && response.status !== 401 ? `${base} (${detail})` : base, response.status);
-}
-
-async function request(path: string, init: RequestInit = {}): Promise<Response> {
-  try {
-    return await protectedFetch(path, init);
-  } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') throw error;
-    throw new ApiError('Admin Service’e ulaşılamadı. Bağlantınızı kontrol edin.', 0);
-  }
-}
-
 function toStatus(body: ApiCallStatus): CallStatus {
   return {
     callId: body.call_id,
@@ -233,15 +186,14 @@ export async function uploadCall(file: File, metadata: CallMetadata): Promise<Ca
   if (metadata.callDate) form.append('call_date', metadata.callDate);
   form.append('product_id', metadata.productId.trim().toUpperCase());
   form.append('audio', file, file.name);
-  const response = await request('/calls', { method: 'POST', body: form });
-  if (response.status !== 201) throw await toApiError(response);
-  return toStatus((await response.json()) as ApiCallStatus);
+  return toStatus(await apiFetch<ApiCallStatus>('/calls', { method: 'POST', body: form }, {
+    413: `Dosya ${maxUploadMb} MB sınırını aşıyor.`,
+    415: unsupportedAudioMessage,
+  }));
 }
 
 export async function fetchCallStatus(callId: string, signal?: AbortSignal): Promise<CallStatus> {
-  const response = await request(`/calls/${encodeURIComponent(callId)}`, { signal });
-  if (!response.ok) throw await toApiError(response);
-  return toStatus((await response.json()) as ApiCallStatus);
+  return toStatus(await apiFetch<ApiCallStatus>(`/calls/${encodeURIComponent(callId)}`, { signal }));
 }
 
 function toListItem(body: ApiCallListItem): CallListItem {
@@ -263,19 +215,18 @@ function toListItem(body: ApiCallListItem): CallListItem {
 }
 
 export async function fetchCallList(signal?: AbortSignal): Promise<CallListItem[]> {
-  const response = await request('/calls', { signal });
-  if (!response.ok) throw await toApiError(response);
-  return ((await response.json()) as ApiCallListItem[]).map(toListItem);
+  return (await apiFetch<ApiCallListItem[]>('/calls', { signal })).map(toListItem);
 }
 
 export async function fetchTranscript(callId: string, signal?: AbortSignal): Promise<TranscriptResult> {
-  const response = await request(`/calls/${encodeURIComponent(callId)}/transcript`, { signal });
-  if (response.status === 409) {
-    const detail = (await readDetail(response)) as { stage?: CallStage; error_message?: string | null } | undefined;
+  try {
+    const body = await apiFetch<ApiTranscript>(`/calls/${encodeURIComponent(callId)}/transcript`, { signal });
+    return { state: 'ready', transcript: toTranscript(body) };
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 409)) throw error;
+    const detail = error.detail as { stage?: CallStage; error_message?: string | null } | undefined;
     return { state: 'unavailable', stage: detail?.stage ?? 'transcribing', errorMessage: detail?.error_message ?? null };
   }
-  if (!response.ok) throw await toApiError(response);
-  return { state: 'ready', transcript: toTranscript((await response.json()) as ApiTranscript) };
 }
 
 function toTranscript(body: ApiTranscript): CallTranscript {
@@ -294,24 +245,14 @@ export async function saveTranscriptEdits(
   segments: Array<{ segment_id: string; speaker: SpeakerRole; text: string }>,
   versionNumber?: number,
 ): Promise<CallTranscript> {
-  const response = await request(`/calls/${encodeURIComponent(callId)}/transcript`, {
+  return toTranscript(await apiFetch<ApiTranscript>(`/calls/${encodeURIComponent(callId)}/transcript`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ transcription_id: transcriptionId, segments, version_number: versionNumber }),
-  });
-  if (response.status === 409) {
-    throw new ApiError('Kaydedilmedi: bu skor kartı siz açtıktan sonra değişti. Sayfayı yenileyin.', 409);
-  }
-  if (!response.ok) throw await toApiError(response);
-  return toTranscript((await response.json()) as ApiTranscript);
+  }, { 409: 'Kaydedilmedi: bu skor kartı siz açtıktan sonra değişti. Sayfayı yenileyin.' }));
 }
 
 export async function rerunEvaluation(callId: string): Promise<CallStatus> {
-  const response = await request(`/calls/${encodeURIComponent(callId)}/evaluation/rerun`, {
-    method: 'POST',
-  });
-  if (!response.ok) throw await toApiError(response);
-  return toStatus((await response.json()) as ApiCallStatus);
+  return toStatus(await apiFetch<ApiCallStatus>(`/calls/${encodeURIComponent(callId)}/evaluation/rerun`, { method: 'POST' }));
 }
 
 export async function saveSpeakerCorrections(
@@ -319,13 +260,10 @@ export async function saveSpeakerCorrections(
   transcriptionId: string,
   corrections: Record<string, SpeakerRole>,
 ): Promise<CallTranscript> {
-  const response = await request(`/calls/${encodeURIComponent(callId)}/transcript/speakers`, {
+  return toTranscript(await apiFetch<ApiTranscript>(`/calls/${encodeURIComponent(callId)}/transcript/speakers`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ transcription_id: transcriptionId, corrections }),
-  });
-  if (!response.ok) throw await toApiError(response);
-  return toTranscript((await response.json()) as ApiTranscript);
+  }));
 }
 
 /** Errors worth retrying while polling: network failures and upstream outages. */

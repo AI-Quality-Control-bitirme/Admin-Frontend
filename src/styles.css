@@ -15,9 +15,9 @@ dialog{color:var(--ink);border:1px solid #c7d7f0;background:#fff;border-radius:2
 @media(min-width:1301px){.columns .panel{min-height:464px}.columns th{padding-top:15px;padding-bottom:15px}.columns td{padding-top:14px;padding-bottom:14px}.columns .avatar{width:43px;height:43px}.distribution{margin-top:40px;gap:28px}.columns .primary{font-size:clamp(15px,1.2vw,19px);min-height:50px;padding-inline:20px}}
 @media(max-width:1300px){.panel{padding:19px}.mini{bottom:27px}.metric{min-height:139px}.metrics{margin-bottom:30px}.heading{margin-top:31px}th,td{padding-left:7px;padding-right:7px}.avatar{width:32px;height:32px}.person{gap:6px}}
 @media(max-width:1080px){.columns{grid-template-columns:minmax(0,1fr)}.distribution{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:22px}.mini{opacity:.64;height:36px;bottom:22px}.metric{padding:18px 12px;gap:9px;min-height:115px}.brand{margin-left:4px}.brand strong{font-size:27px}.brand small{font-size:12px}}
-@media(max-width:720px){.sidebar{position:relative;width:100%;padding:13px 13px 10px;overflow:visible}.sidebar:before,.sidebar:after{display:none}.brand{margin:2px 4px 12px}.brand svg{width:33px;height:35px}nav{display:flex;gap:4px}nav a{gap:6px;padding:9px 10px;font-size:13px;border-radius:9px}nav a svg{width:17px;height:17px}.workspace{margin:0;padding:13px 12px 32px}.tools{gap:7px;min-height:34px}.tool{height:35px;width:35px}.tool svg{width:18px;height:18px}.profile{width:49px}.heading{margin:12px 2px 22px}.heading h1{font-size:clamp(30px,8vw,43px)}.heading p{font-size:15px}.metrics{gap:7px;margin-bottom:17px}.metric{display:block;padding:10px 8px;min-height:109px;border-radius:12px}.tile{width:29px;border-radius:8px}.metric-label{font-size:11px;margin:6px 0 5px}.metric strong{font-size:28px}.mini{display:none}.panel{padding:13px;border-radius:13px}.panel h2{font-size:18px}.panel-top{margin-bottom:10px}.primary,.secondary{font-size:13px;min-height:39px;padding:8px 10px}.primary svg{width:17px}.columns{gap:13px}.distribution{gap:14px}.team-name{font-size:12px}.track{height:9px}.team-grid{grid-template-columns:1fr}.popover{top:54px;right:12px}}
+@media(max-width:720px){.sidebar{position:relative;width:100%;padding:13px 13px 10px;overflow:visible}.sidebar:before,.sidebar:after{display:none}.brand{margin:2px 4px 12px}.brand svg{width:33px;height:35px}nav{display:flex;gap:4px;overflow-x:auto}nav a{flex:none;gap:6px;padding:9px 10px;font-size:13px;border-radius:9px}nav a svg{width:17px;height:17px}.workspace{margin:0;padding:13px 12px 32px}.tools{gap:7px;min-height:34px}.tool{height:35px;width:35px}.tool svg{width:18px;height:18px}.profile{width:49px}.heading{margin:12px 2px 22px}.heading h1{font-size:clamp(30px,8vw,43px)}.heading p{font-size:15px}.metrics{gap:7px;margin-bottom:17px}.metric{display:block;padding:10px 8px;min-height:109px;border-radius:12px}.tile{width:29px;border-radius:8px}.metric-label{font-size:11px;margin:6px 0 5px}.metric strong{font-size:28px}.mini{display:none}.panel{padding:13px;border-radius:13px}.panel h2{font-size:18px}.panel-top{margin-bottom:10px}.primary,.secondary{font-size:13px;min-height:39px;padding:8px 10px}.primary svg{width:17px}.columns{gap:13px}.distribution{gap:14px}.team-name{font-size:12px}.track{height:9px}.team-grid{grid-template-columns:1fr}.popover{top:54px;right:12px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
-.metric,.team-line,.secondary{text-decoration:none}
+.metric,.team-line,.primary,.secondary{text-decoration:none}
 .team-line{display:block}
 .role[data-role="HR"]{background:#ebe3ff;color:#5127aa}
 .role[data-role="Operator"]{background:#ddf2e5;color:#205839}
@@ -245,6 +245,8 @@ dialog,.popover{
 .recent-calls h2{margin-bottom:14px}
 .call-layout+.back-bar,.back-bar+.panel{margin-top:16px}
 .panel+.panel{margin-top:20px}
+/* The gap of the grid already separates these. */
+:is(.columns,.detail-grid,.team-grid,.call-layout,.score-review)>.panel{margin-top:0}
 .stage-badge{border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700;white-space:nowrap;background:rgba(90,146,255,.23);color:#d7e5ff}
 .stage-badge[data-stage=transcribed]{background:rgba(75,205,159,.2);color:#c7f6e5}
 .stage-badge[data-stage=failed]{background:rgba(255,103,123,.18);color:#ffc3cb}
@@ -288,7 +290,9 @@ dialog,.popover{
 .criterion-id{display:block;font-size:12px;margin-top:2px}
 .customer-badge{display:inline-block;margin-top:6px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;background:rgba(124,168,255,.16);color:#c7dcff}
 .score-pill{display:inline-block;border-radius:8px;padding:4px 10px;font-weight:700;background:rgba(75,205,159,.18);color:#c7f6e5}
-.score-pill[data-null=true]{background:rgba(226,235,255,.12);color:var(--muted)}
+.score-pill[data-null=true],.score-pill[data-tone=empty]{background:rgba(226,235,255,.12);color:var(--muted)}
+.score-pill[data-tone=mid]{background:rgba(255,196,86,.18);color:#ffe2ae}
+.score-pill[data-tone=low]{background:rgba(255,103,123,.18);color:#ffc3cb}
 .evidence-links{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .link-button{font:inherit;color:#9ec0ff;text-align:left;padding:0;border:0;background:none;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .link-button:hover{color:#c7dcff}
@@ -427,6 +431,7 @@ option,optgroup {background:#111b30;color:#f2f6ff}
 .score-page-heading h1{font-size:clamp(32px,3.1vw,48px)}
 .score-kicker{margin:0 0 8px;color:#9ec0ff;font-size:12px;font-weight:750;letter-spacing:.16em;text-transform:uppercase}
 .score-board-lead{margin:6px 0 0;font-size:14px}
+.score-card>a{align-self:center}
 .score-card{align-items:stretch;padding:18px 18px 18px 16px;background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.02))}
 .score-card-low{border-color:rgba(255,103,123,.28)}
 .score-card-mid{border-color:rgba(255,196,86,.22)}

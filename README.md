@@ -26,7 +26,7 @@ Vite’ın terminalde yazdığı yerel adresi açın. Üretim çıktısı için 
 | HR | `#/hr` | Atandığı takımın yayınlanmış çağrıları ve ortalama puanı, çağrı yükleme |
 | Operator | `#/operator` | Kendi profili, takımı ve yayınlanmış skor kartları |
 
-Oturum açan kullanıcı doğrudan rolüne ait panele yönlendirilir. `src/auth.ts` kayıt, giriş ve oturum saklamayı; `src/companies.ts` Super Admin şirket listesi ve detay API çağrılarını; `src/calls.ts` çağrı yükleme ve durum API çağrılarını yönetir. Rol ve şirket yetkileri frontend yönlendirmesine ek olarak Admin Backend tarafından da uygulanır.
+Oturum açan kullanıcı doğrudan rolüne ait panele yönlendirilir. `src/auth.ts` kayıt, giriş ve oturum saklamayı; `src/companies.ts` Super Admin şirket listesi ve detay API çağrılarını; `src/calls.ts` çağrı yükleme ve durum API çağrılarını yönetir. İstekler `src/api.ts` içindeki `apiFetch` ile yapılır; hata cevabını kullanıcıya gösterilen Türkçe metne yalnızca `src/errors.ts` çevirir. Rol ve şirket yetkileri frontend yönlendirmesine ek olarak Admin Backend tarafından da uygulanır.
 
 ## Çağrı yükleme ve işlem durumu (SCRUM-81)
 

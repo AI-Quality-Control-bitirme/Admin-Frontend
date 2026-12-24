@@ -5,6 +5,7 @@ import { Dialog } from './Dialog';
 import { EvaluationVersions, OldVersionBar } from './EvaluationVersions';
 import { ErrorBox } from './ErrorBox';
 import { Icon } from './Icon';
+import { useLeaveGuard } from './useLeaveGuard';
 import {
   fetchCallStatus,
   leavePageMessage,
@@ -19,6 +20,7 @@ import {
   agentTitles,
   callTypeLabel,
   criterionTitle,
+  criterionTone,
   displayScore,
   hotelFromTools,
   loadDraftScorecard,
@@ -186,7 +188,8 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
       }, false);
       setNotice('Skor kartı yayınlandı.');
     } catch (cause) {
-      setNotice(cause instanceof Error ? cause.message : 'Yayınlanamadı.');
+      setNotice('');
+      setError(cause instanceof Error ? cause.message : 'Yayınlanamadı.');
     } finally { setBusy(null); }
   }
   const player = useRef<Playback>(null);
@@ -284,6 +287,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
   }
 
   const dirty = useMemo(() => JSON.stringify(saved) !== JSON.stringify(draft), [saved, draft]);
+  const guard = useLeaveGuard(dirty);
 
   function updateCriterion(agentName: string, criterionId: string, patch: Partial<CriterionEvaluation>) {
     setDraft(current => current && ({
@@ -324,7 +328,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
     return saveDraftScorecard(callId, { ...draft, overall_score: overallFrom(draft) });
   }
 
-  async function save() {
+  async function save(thenLeave = false) {
     if (!editable || !dirty || busy) return;
     setBusy('save');
     setError('');
@@ -333,6 +337,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
       setSaved(next);
       setDraft(cloneScorecard(next));
       setNotice('Skor kartı kaydedildi.');
+      if (thenLeave) guard.leave();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Kayıt tamamlanamadı.');
     } finally {
@@ -475,6 +480,12 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
       </>}>
         <p>V{leaving} açılmadan önce bu versiyondaki değişiklikler kaydedilsin mi?</p>
       </Dialog> : null}
+      {guard.asking ? <Dialog title="Kaydedilmemiş değişiklikler" onClose={guard.stay} actions={<>
+        <button type="button" className="secondary" onClick={guard.leave}>Kaydetmeden çık</button>
+        <button type="button" className="primary" disabled={Boolean(busy)} onClick={() => { guard.stay(); void save(true); }}>Kaydet ve çık</button>
+      </>}>
+        <p>Sayfadan çıkmadan önce değişiklikler kaydedilsin mi?</p>
+      </Dialog> : null}
       {callId && <Recording key={callId} ref={player} callId={callId} onReady={setReady} />}
       {notice ? <div className="score-notice">
         <p role="status">{notice}</p>
@@ -531,7 +542,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
           </div>
           <div className="criterion-stack">
             {activeAgent.criteria.map(row => (
-              <article className={`criterion-card criterion-card-${row.score === null ? 'empty' : row.score <= 2 ? 'low' : row.score >= 4 ? 'high' : 'mid'}`} key={row.criterion_id}>
+              <article className={`criterion-card criterion-card-${criterionTone(row.score)}`} key={row.criterion_id}>
                 <div className="criterion-card-top">
                   <div>
                     <strong>{criterionTitle(row)}</strong>
@@ -550,7 +561,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
                         {[0, 1, 2, 3, 4, 5].map(score => <option key={score} value={score}>{score}</option>)}
                       </select>
                     </label>
-                    : <span className="score-pill" data-null={row.score === null ? 'true' : 'false'}>
+                    : <span className="score-pill" data-tone={criterionTone(row.score)}>
                       {scoreLabel(row)}
                     </span>}
                 </div>
