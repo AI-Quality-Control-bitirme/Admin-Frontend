@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CallStatusPage } from './CallStatus';
 
@@ -70,7 +70,9 @@ describe('CallStatusPage', () => {
 
     render(<CallStatusPage callId={callId} pollMs={5} />);
 
-    expect(await screen.findByText('Transkript oluşturulamadı: Audio file not found')).toBeInTheDocument();
+    expect(await screen.findByText('Transkript oluşturulamadı. Kaydı yeniden yükleyin.')).toBeInTheDocument();
+    expect(screen.queryByText(/Audio file not found/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Yeniden değerlendir' })).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent('Başarısız');
     await new Promise(resolve => setTimeout(resolve, 30));
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -115,7 +117,7 @@ describe('CallStatusPage', () => {
 
     render(<CallStatusPage callId={callId} pollMs={5} />);
 
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Değerlendirme tamamlandı'));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('İncelemeye hazır'));
     expect(screen.getByText(transcript.transcript_text)).toBeInTheDocument();
     expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/transcript'))).toHaveLength(1);
   });
@@ -138,8 +140,85 @@ describe('CallStatusPage', () => {
     render(<CallStatusPage callId={callId} />);
 
     expect(await screen.findByText(transcript.transcript_text)).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('Değerlendirme tamamlanamadı: Evaluation unavailable');
+    expect(screen.getByRole('alert').textContent)
+      .toBe('Değerlendirme tamamlanamadı. Transkript duruyor, yeniden deneyebilirsiniz.');
+    // Without the right to manage calls the server would refuse the rerun.
+    expect(screen.queryByRole('button', { name: 'Yeniden değerlendir' })).toBeNull();
   });
+
+  it('names a cause that the person can fix', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(json(200, status('failed', { error_message: '{"detail":"the company has no active agent"}' })))
+      .mockResolvedValueOnce(json(200, transcript));
+    render(<CallStatusPage callId={callId} />);
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Şirkette aktif değerlendirme ajanı yok.'));
+  });
+
+  /** A failed evaluation; `rerun` answers the POST and may change the stage. */
+  function failedCall(rerun: (server: { stage: string }) => Response | Promise<Response>) {
+    const server = { stage: 'failed', reruns: 0 };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      if (init?.method === 'POST') {
+        expect(String(url)).toBe(`http://admin.test/calls/${callId}/evaluation/rerun`);
+        server.reruns += 1;
+        return rerun(server);
+      }
+      return String(url).endsWith('/transcript') ? json(200, transcript) : json(200, status(server.stage));
+    });
+    return server;
+  }
+
+  it('starts one new evaluation after a failure and follows it to the end', async () => {
+    let release = () => {};
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const server = failedCall(async current => {
+      await gate;
+      current.stage = 'evaluating';
+      return json(200, status('evaluating'));
+    });
+    render(<CallStatusPage callId={callId} pollMs={20} canEditSpeakers />);
+
+    const button = await screen.findByRole('button', { name: 'Yeniden değerlendir' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(button).toBeDisabled();
+    release();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Değerlendiriliyor'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    server.stage = 'evaluation_complete';
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('İncelemeye hazır'));
+    expect(server.reruns).toBe(1);
+  });
+
+  it('says when the new evaluation could not start and lets the person try again', async () => {
+    failedCall(() => json(502, { detail: 'connect ECONNREFUSED' }));
+    render(<CallStatusPage callId={callId} canEditSpeakers />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeniden değerlendir' }));
+    expect(await screen.findByText('Yeniden değerlendirme başlatılamadı. Biraz sonra tekrar deneyin.')).toBeInTheDocument();
+    expect(screen.queryByText(/ECONNREFUSED/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Yeniden değerlendir' })).toBeEnabled();
+  });
+
+  it('follows the evaluation that another person already started', async () => {
+    failedCall(current => {
+      current.stage = 'evaluating';
+      return json(409, { detail: 'Evaluation is already running' });
+    });
+    render(<CallStatusPage callId={callId} pollMs={20} canEditSpeakers />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeniden değerlendir' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Değerlendiriliyor'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([['transcribing', true], ['evaluating', true], ['evaluation_complete', false], ['failed', false]])(
+    'tells that the page can be left while the work goes on: %s', async (stage, shown) => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async url =>
+        String(url).endsWith('/transcript') ? json(200, transcript) : json(200, status(stage)));
+      render(<CallStatusPage callId={callId} />);
+      await screen.findByText('call-001.mp3');
+      const hint = screen.queryByText('Birkaç dakika sürebilir. Bu sayfadan ayrılabilirsiniz, işlem arkada sürer.');
+      expect(Boolean(hint)).toBe(shown);
+    });
 
   it.each(['failed', 'uploaded', 'transcribing', 'transcribed', 'evaluating'])(
     'offers no scorecard for %s', async stage => {
@@ -216,7 +295,7 @@ describe('CallStatusPage', () => {
     expect(screen.queryByRole('combobox')).toBeNull();
 
     stage = 'evaluation_complete';
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Değerlendirme tamamlandı'));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('İncelemeye hazır'));
     expect(screen.getByText(checking)).toBeInTheDocument();
     expect(screen.queryByRole('combobox')).toBeNull();
 

@@ -1,12 +1,15 @@
-import { loadDraftScorecard } from './evaluation';
+import { loadDraftScorecard, readableEvaluationError } from './evaluation';
 import { useEffect, useState } from 'react';
 import { Icon } from './Icon';
 import { SpeakerTranscript } from './SpeakerTranscript';
 import {
+  ApiError,
   fetchCallStatus,
   fetchTranscript,
   isTransient,
+  leavePageMessage,
   llmWaitMessage,
+  rerunEvaluation,
   stageLabels,
   stageOrder,
   statusPollMs,
@@ -45,6 +48,11 @@ export function CallStatusPage({ callId, pollMs = statusPollMs, canEditSpeakers 
   const [transcript, setTranscript] = useState<CallTranscript | null>(null);
   const [error, setError] = useState('');
   const [warning, setWarning] = useState('');
+  const [transcriptChecked, setTranscriptChecked] = useState(false);
+  // Each new round reads the status from the start.
+  const [round, setRound] = useState(0);
+  const [starting, setStarting] = useState(false);
+  const [rerunError, setRerunError] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -55,6 +63,8 @@ export function CallStatusPage({ callId, pollMs = statusPollMs, canEditSpeakers 
     setTranscript(null);
     setError('');
     setWarning('');
+    setTranscriptChecked(false);
+    setStarting(false);
 
     async function tick() {
       try {
@@ -69,6 +79,7 @@ export function CallStatusPage({ callId, pollMs = statusPollMs, canEditSpeakers 
             setTranscript(result.transcript);
             transcriptLoaded = true;
           }
+          setTranscriptChecked(true);
         }
         // A completed transcription may briefly return 409 while its transcript is being saved.
         if (next.isTerminal && (transcriptLoaded || next.stage === 'failed')) {
@@ -91,7 +102,21 @@ export function CallStatusPage({ callId, pollMs = statusPollMs, canEditSpeakers 
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [callId, pollMs]);
+  }, [callId, pollMs, round]);
+
+  async function rerun() {
+    setStarting(true);
+    setRerunError('');
+    try {
+      await rerunEvaluation(callId);
+      setRound(value => value + 1);
+    } catch (caught) {
+      setRerunError('Yeniden değerlendirme başlatılamadı. Biraz sonra tekrar deneyin.');
+      // Another person may have started it: show what the server says now.
+      if (caught instanceof ApiError && caught.status === 409) setRound(value => value + 1);
+      else setStarting(false);
+    }
+  }
 
   // Set only when this call has a usable draft.
   const [ready, setReady] = useState<{ callId: string; ivrSegmentIds: string[] } | null>(null);
@@ -112,6 +137,7 @@ export function CallStatusPage({ callId, pollMs = statusPollMs, canEditSpeakers 
   const scorecard = completed && ready?.callId === callId ? ready : null;
   const checkingSpeakers = status?.stage === 'evaluating' || (completed && !draftSettled);
   const live = status && !status.isTerminal;
+  const cause = readableEvaluationError(status?.errorMessage);
 
   return <>
     <div className="heading reveal">
@@ -144,10 +170,15 @@ export function CallStatusPage({ callId, pollMs = statusPollMs, canEditSpeakers 
         {scorecard ? <a className="primary scorecard-link" href={`#/calls/${encodeURIComponent(callId)}/scorecard`}>
           <Icon name="clipboardCheck" />Skor kartına git</a> : null}
         {warning ? <p className="message" role="alert">{warning}</p> : null}
-        {status.stage === 'failed' ? <p className="message" role="alert">
-          {transcript ? 'Değerlendirme tamamlanamadı' : 'Transkript oluşturulamadı'}
-          {status.errorMessage ? `: ${status.errorMessage}` : '.'}
+        {live ? <p className="hint">{leavePageMessage}</p> : null}
+        {status.stage === 'failed' && transcriptChecked ? <p className="message" role="alert">
+          {!transcript ? 'Transkript oluşturulamadı. Kaydı yeniden yükleyin.'
+            : `Değerlendirme tamamlanamadı. ${cause ? `${cause} ` : ''}Transkript duruyor, yeniden deneyebilirsiniz.`}
         </p> : null}
+        {status.stage === 'failed' && rerunError ? <p className="message" role="alert">{rerunError}</p> : null}
+        {status.stage === 'failed' && transcript && canEditSpeakers
+          ? <button type="button" className="primary rerun-button" disabled={starting} onClick={() => void rerun()}>
+            <Icon name="refresh" />Yeniden değerlendir</button> : null}
         <dl className="id-list">
           <div><dt>Çağrı ID</dt><dd><code>{status.callId}</code></dd></div>
           <div><dt>Correlation ID</dt><dd><code>{status.correlationId}</code></dd></div>

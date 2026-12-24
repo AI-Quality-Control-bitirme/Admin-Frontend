@@ -3,9 +3,11 @@ import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
 import { Recording, type Playback } from './Recording';
 import { Dialog } from './Dialog';
 import { EvaluationVersions, OldVersionBar } from './EvaluationVersions';
+import { ErrorBox } from './ErrorBox';
 import { Icon } from './Icon';
 import {
   fetchCallStatus,
+  leavePageMessage,
   llmWaitMessage,
   rerunEvaluation,
   saveTranscriptEdits,
@@ -162,6 +164,9 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
     setPrevious(before);
   }
   const [busy, setBusy] = useState<'save' | 'publish' | 'rerun' | 'version' | null>(null);
+  // The answer of the server replaces the card, so an edit made meanwhile would be lost.
+  const locked = Boolean(busy);
+  const [reloadKey, setReloadKey] = useState(0);
   const [versions, setVersions] = useState<EvaluationVersion[]>([]);
   // An older version is on the screen. It cannot be edited.
   const [viewing, setViewing] = useState(false);
@@ -220,7 +225,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
         }
       });
     return () => controller.abort();
-  }, [callId]);
+  }, [callId, reloadKey]);
 
   useEffect(() => {
     if (typeof window.scrollTo === 'function') window.scrollTo(0, 0);
@@ -347,7 +352,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
     let scoreBefore = saved?.overall_score ?? null;
     setBusy('rerun');
     setError('');
-    const running = dirty ? 'Değişiklikler kaydedildi, değerlendirme yeniden çalışıyor…' : 'Değerlendirme yeniden çalışıyor…';
+    const running = `${dirty ? 'Değişiklikler kaydedildi, değerlendirme' : 'Değerlendirme'} yeniden çalışıyor… ${leavePageMessage}`;
     setNotice(running);
     try {
       if (dirty) {
@@ -364,7 +369,8 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
         setNotice(status.waitingForLlmLimit ? llmWaitMessage : running);
         if (status.stage === 'evaluation_complete') {
           if (status.errorMessage) {
-            throw new Error(`Yeniden değerlendirme başarısız, önceki sonuç duruyor. (${readableEvaluationError(status.errorMessage)})`);
+            const cause = readableEvaluationError(status.errorMessage);
+            throw new Error(`Yeniden değerlendirme başarısız, önceki sonuç duruyor.${cause ? ` ${cause}` : ''}`);
           }
           const next = await loadDraftScorecard(callId);
           show(next, false);
@@ -374,7 +380,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
           } else setNotice('Yeni değerlendirme raporu hazır.');
           return;
         }
-        if (status.stage === 'failed') throw new Error(status.errorMessage || 'Değerlendirme tamamlanamadı.');
+        if (status.stage === 'failed') throw new Error(readableEvaluationError(status.errorMessage) ?? 'Değerlendirme tamamlanamadı.');
       }
       throw new Error('Değerlendirme hâlâ sürüyor. Sonucu çağrı durumu ekranından izleyebilirsiniz.');
     } catch (caught) {
@@ -393,6 +399,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
   const liveScore = draft ? (dirty ? overallFrom(draft) : draft.overall_score) : null;
   const activeAgent = draft?.agents.find(agent => agent.agent === selectedAgent) ?? draft?.agents[0];
   const published = Boolean(draft?.published);
+  const edited = versions.some(version => version.number === draft?.version_number && version.edited);
   // The draft was corrected, or another version became current, after the publication.
   const changed = published && Boolean(draft?.unpublished_changes);
   const otherVersion = draft?.published_version && draft.published_version !== draft.version_number
@@ -402,10 +409,11 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
 
   return <div className="score-desk">
     {error ? <section className="panel reveal">
-      <div className="state-box state-error" role="alert"><p>{error}</p></div>
+      {draft ? <div className="state-box state-error" role="alert"><p>{error}</p></div>
+        : <ErrorBox title="Skor kartı alınamadı" message={error} onRetry={() => setReloadKey(value => value + 1)} backHref={backHref} />}
     </section> : null}
 
-    {!draft ? <section className="panel reveal" aria-busy="true">
+    {!draft ? error ? null : <section className="panel reveal" aria-busy="true">
       <p className="muted">Skor kartı yükleniyor…</p>
     </section> : <>
       <header className="score-desk-bar panel reveal">
@@ -424,14 +432,13 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
         </div>
         <div className="score-desk-side">
           <div className="score-desk-flags">
-            <span className={draft.review_required ? 'score-flag score-flag-warn' : 'score-flag'}>
-              {draft.review_required ? 'İnceleme gerekli' : 'İnceleme gerekmiyor'}
-            </span>
+            {draft.review_required ? <span className="score-flag score-flag-warn">Öncelikli inceleme</span> : null}
             {published ? <span className="score-flag score-flag-ok">
               {changed ? `${otherVersion}: ${displayScore(draft.published_score ?? null)}` : 'Yayınlandı'}
             </span> : null}
             {changed && !viewing ? <span className="score-flag score-flag-warn">Taslak onay bekliyor</span> : null}
-            {!editable && !viewing ? <span className="draft-badge" role="status">AI taslağı — onaylanmadı</span> : null}
+            {!published && !viewing ? <span className="draft-badge" role="status">
+              {edited ? 'Taslak, düzenlendi, onaylanmadı' : 'AI taslağı, onaylanmadı'}</span> : null}
           </div>
           {editable ? <div className="score-desk-actions">
             {canPublish && <button type="button" className="secondary" disabled={!draft.version || (published && !changed) || dirty || Boolean(busy)}
@@ -534,7 +541,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
                   </div>
                   {editable
                     ? <label className="score-edit">Puan
-                      <select aria-label={`${criterionTitle(row)} puanı`}
+                      <select aria-label={`${criterionTitle(row)} puanı`} disabled={locked}
                         value={row.score ?? ''}
                         onChange={event => updateCriterion(activeAgent.agent, row.criterion_id, {
                           score: event.target.value === '' ? null : Number(event.target.value),
@@ -549,7 +556,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
                 </div>
                 {editable
                   ? <FullText aria-label={`${criterionTitle(row)} gerekçesi`}
-                    value={row.reason} rows={3}
+                    value={row.reason} rows={3} disabled={locked}
                     onChange={event => updateCriterion(activeAgent.agent, row.criterion_id, { reason: event.target.value })} />
                   : <p>{row.reason}</p>}
                 <EvidenceLinks ids={row.evidence_segment_ids} segments={draft.transcript.segments} onSelect={id => listen(id, true)} />
@@ -567,7 +574,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
             <p className="muted">{editable ? 'Konuşmacıyı ve metni düzeltin. Kaydet skorları da saklar.' : 'Kanıt seçilince ilgili bölüm açılır.'}</p>
           </div>
           {editable && changedSegments.length
-            ? <button type="button" className="revert-original" onClick={() => {
+            ? <button type="button" className="revert-original" disabled={locked} onClick={() => {
               setDraft(current => current && ({
                 ...current,
                 transcript: {
@@ -594,7 +601,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
                 {ivr.has(segment.segment_id)
                   ? <strong className="ivr-label">Telesekreter · Puan dışı</strong>
                   : editable
-                  ? <select aria-label={`${index + 1}. bölümün konuşmacısı`} value={segment.speaker}
+                  ? <select aria-label={`${index + 1}. bölümün konuşmacısı`} value={segment.speaker} disabled={locked}
                     onChange={event => updateSegment(segment.segment_id, { speaker: event.target.value as SpeakerRole })}>
                     <option value="representative">{speakerLabels.representative}</option>
                     <option value="customer">{speakerLabels.customer}</option>
@@ -612,12 +619,12 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
                   : `Orijinal: ${originalSegmentText(segment, corrections)}`}</p>
                 : null}
               {editable
-                ? <FullText aria-label={`${index + 1}. bölüm metni`} value={segment.text}
+                ? <FullText aria-label={`${index + 1}. bölüm metni`} value={segment.text} disabled={locked}
                   rows={Math.min(10, Math.max(3, Math.ceil(segment.text.length / 38)))}
                   onChange={event => updateSegment(segment.segment_id, { text: event.target.value })} />
                 : <p>{segment.text}</p>}
               {editable && segment.text !== originalSegmentText(segment, corrections)
-                ? <button type="button" className="revert-original"
+                ? <button type="button" className="revert-original" disabled={locked}
                   aria-label={`${index + 1}. bölümü orijinale döndür`}
                   onClick={() => updateSegment(segment.segment_id, { text: originalSegmentText(segment, corrections) })}>
                   Orijinale dön
@@ -634,7 +641,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
           <div><dt>Çağrı türü</dt><dd>{onlyIvr ? 'Telesekreter' : callTypeLabel(draft.call_type)}</dd></div>
           <div><dt>Ürün</dt><dd>{productId ?? '—'}</dd></div>
           <div><dt>Otel</dt><dd>{hotelName ?? '—'}</dd></div>
-          <div><dt>İnceleme</dt><dd>{draft.review_required ? 'Gerekli' : 'Gerekmiyor'}</dd></div>
+          <div><dt>İnceleme</dt><dd>{draft.review_required ? 'Öncelikli' : 'Normal'}</dd></div>
           <div><dt>Yayın</dt><dd>{published ? 'Yayınlandı' : 'Taslak'}</dd></div>
           <div><dt>Bölüm sayısı</dt><dd>{draft.transcript.segments.length}</dd></div>
         </dl>

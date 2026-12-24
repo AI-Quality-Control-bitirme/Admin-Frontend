@@ -252,18 +252,9 @@ export function weightedScore(rows: { score: number | null; weight?: number }[])
   return weights ? Math.round((100 * points) / (weights * 5)) : null;
 }
 
+/** A cause the person can fix, or null. Service errors stay in the logs and the super admin screen. */
 export function readableEvaluationError(message: string | null | undefined): string | null {
-  if (!message) return null;
-  try {
-    const parsed = JSON.parse(message) as { detail?: unknown };
-    if (parsed.detail === 'the company has no active agent') {
-      return 'Şirkette aktif değerlendirme ajanı yok.';
-    }
-    if (typeof parsed.detail === 'string' && parsed.detail.trim()) return parsed.detail;
-  } catch {
-    /* The API sometimes stores a plain sentence. */
-  }
-  return message;
+  return message?.includes('the company has no active agent') ? 'Şirkette aktif değerlendirme ajanı yok.' : null;
 }
 
 export function productFromTools(toolCalls: ToolCallLog[]): string | null {

@@ -143,7 +143,8 @@ it('says that the previous version stays when a rerun fails', async () => {
     server.status = { stage: 'evaluation_complete', error_message: 'AIP overloaded' };
     press('Yeniden değerlendir');
     await act(() => vi.advanceTimersByTimeAsync(5_000));
-    expect(screen.getByText('Yeniden değerlendirme başarısız, önceki sonuç duruyor. (AIP overloaded)')).toBeVisible();
+    expect(screen.getByText('Yeniden değerlendirme başarısız, önceki sonuç duruyor.')).toBeVisible();
+    expect(screen.queryByText(/AIP overloaded/)).toBeNull();
     expect(screen.queryByText(/yeniden çalışıyor/i)).toBeNull();
     expect(firstText()).toBe('Metin 2');
   } finally {
@@ -204,4 +205,40 @@ it('says which version is published', async () => {
   const bar = await open();
   expect(within(bar).getByRole('button', { name: /^V1/ })).toHaveTextContent('Yayında');
   expect(screen.getByText('V1 yayında: 77')).toBeVisible();
+});
+
+it('locks the edit fields while a new evaluation runs', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    await open();
+    server.status = { stage: 'evaluating' };
+    press('Yeniden değerlendir');
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(screen.getByText(/Bu sayfadan ayrılabilirsiniz, işlem arkada sürer/)).toBeVisible();
+    for (const field of [...screen.getAllByRole('combobox'), ...screen.getAllByRole('textbox')]) expect(field).toBeDisabled();
+    fireEvent.click(screen.getByRole('tab', { name: 'Transkript' }));
+    for (const field of [...screen.getAllByRole('combobox'), ...screen.getAllByRole('textbox')]) expect(field).toBeDisabled();
+
+    server.status = { stage: 'evaluation_complete' };
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    for (const field of screen.getAllByRole('textbox')) expect(field).toBeEnabled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('keeps an unpublished card marked as a draft until it is published', async () => {
+  await open();
+  expect(screen.getByText('AI taslağı, onaylanmadı')).toBeVisible();
+  press('Onayla ve yayınla');
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Yayınla' }));
+  await screen.findByRole('button', { name: 'Yayınlandı' });
+  expect(screen.queryByText(/onaylanmadı/)).toBeNull();
+});
+
+it('says that a person already changed the draft', async () => {
+  server.current = 1;
+  await open();
+  expect(await screen.findByText('Taslak, düzenlendi, onaylanmadı')).toBeVisible();
+  expect(screen.queryByText('AI taslağı, onaylanmadı')).toBeNull();
 });

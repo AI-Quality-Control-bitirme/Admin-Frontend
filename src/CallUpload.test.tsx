@@ -62,6 +62,7 @@ describe('CallUpload', () => {
     await user.click(screen.getByRole('button', { name: 'Yükle' }));
 
     expect(await screen.findByRole('heading', { name: 'Kayıt yüklendi' })).toBeInTheDocument();
+    expect(screen.getByText(/Birkaç dakika sürebilir\. Bu sayfadan ayrılabilirsiniz, işlem arkada sürer\./)).toBeInTheDocument();
     expect(screen.getAllByText(uploaded.call_id)[0]).toBeInTheDocument();
     expect(screen.getAllByText(uploaded.correlation_id)[0]).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'İşlem durumunu izle' }))
