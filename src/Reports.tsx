@@ -29,7 +29,7 @@ function PublishedDetails({ id }: { id: string }) {
   const { data, error, retry } = useReport<Card>('/me/scorecards/' + encodeURIComponent(id));
   if (error) return <ErrorBox title="Skor kartı alınamadı" message={error} onRetry={retry} />;
   if (!data) return <p>Yükleniyor…</p>;
-  return <section className="panel published-card">
+  return <section className="panel published-card reveal">
     <div className="published-card-top">
       <div className={`score-orb score-orb-lg score-orb-${scoreTone(data.overall_score)}`}>
         <strong>{displayScore(data.overall_score)}</strong>
@@ -73,7 +73,7 @@ function Results({ rows, personal = false }: { rows: Row[]; personal?: boolean }
 
 export function MyCards() {
   const { data, error, retry } = useReport<Row[]>('/me/scorecards');
-  return <section className="panel">
+  return <section className="panel reveal">
     <h2>Yayınlanan skor kartlarım</h2>
     {error ? <ErrorBox title="Skor kartları alınamadı" message={error} onRetry={retry} /> : data ? <Results rows={data} personal /> : <p>Yükleniyor…</p>}
   </section>;
@@ -84,7 +84,7 @@ export function TeamReport({ team }: { team?: Team }) {
     team ? '/teams/' + encodeURIComponent(team.id) + '/report' : undefined,
   );
   if (!team) return <p>Takım ataması bekleniyor.</p>;
-  return <section className="panel">
+  return <section className="panel reveal">
     <h2>{team.name} · Takım raporu</h2>
     {error ? <ErrorBox title="Takım raporu alınamadı" message={error} onRetry={retry} /> : data ? <>
       <p>{data.calls.length} çağrı · Ortalama puan {displayScore(data.average_score)}</p>

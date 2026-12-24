@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { fetchCallList, type CallListItem } from './calls';
 import { scoreTone } from './evaluation';
 import type { Team, User } from './users';
 import './reports.css';
+const delay = (ms: number) => ({ '--delay': `${ms}ms` }) as CSSProperties;
 const dateTime = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
 const number = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 });
 const score = (n: number | null) => n === null ? '—' : number.format(n);
@@ -89,11 +90,11 @@ export function PerformanceReport({users, teams, params}: Props) {
   const title = selected?.name || (person === 'unassigned' ? 'Atanmamış' : teams.find(t => t.id === team)?.name || (team === 'none' ? 'Takımsız çalışanlar' : 'Tüm takımlar'));
 
   return <div className="reports">
-    <div className="heading">
+    <div className="heading reveal">
       <h1>Rapor</h1>
       <p>Takım ve çalışan performansını yayınlanan skor kartları üzerinden inceleyin.</p>
     </div>
-    <section className="panel report-controls" aria-label="Rapor filtreleri">
+    <section className="panel report-controls reveal" style={delay(65)} aria-label="Rapor filtreleri">
       <label>Takım<select value={team} onChange={e => change({team:e.target.value, person:''})}>
         <option value="">Tüm takımlar</option>
         {teams.map(t => <option value={t.id} key={t.id}>{t.name}</option>)}
@@ -111,14 +112,14 @@ export function PerformanceReport({users, teams, params}: Props) {
     {invalid ? <p role="alert">Başlangıç tarihi bitişten sonra olamaz.</p> : error ?
       <p role="alert">{error} <button className="secondary" onClick={() => refresh(r=>r+1)}>Tekrar dene</button></p> :
       !cards ? <p aria-busy="true">Skor kartları yükleniyor…</p> : <>
-      <section className="panel report-summary" aria-label="Performans özeti">
+      <section className="panel report-summary reveal" style={delay(130)} aria-label="Performans özeti">
         <div><span>Ortalama puan</span><strong>{score(summary.average)} <small>/ 100</small></strong>
           <progress aria-label="Ortalama puan" max={100} value={summary.average ?? 0}/></div>
         <div><span>Skor kartı</span><strong>{scope.length}</strong><small>{summary.count} puanlı kart</small></div>
         <div><span>En yüksek</span><strong>{score(summary.max)}</strong></div>
         <div><span>En düşük</span><strong>{score(summary.min)}</strong></div>
       </section>
-      <div className="panel report-layout">
+      <div className="panel report-layout reveal" style={delay(195)}>
         <section className="report-people">
           <h2>Çalışanlar <small>({members.length})</small></h2>
           {ranked.map(({u,average,count}) => <button type="button" key={u.id} title={u.email} aria-pressed={person===u.id}

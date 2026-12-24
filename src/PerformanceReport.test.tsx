@@ -76,3 +76,10 @@ it('links to the selected scorecard with report filters for the return trip', as
     report: '1', team: 'a', person: 'a', sort: 'high',
   });
 });
+it('enters like the other pages, one block after the other', async () => {
+  setup();
+  await screen.findByText('zero.wav');
+  const blocks=[screen.getByRole('heading',{level:1}).parentElement!, screen.getByLabelText('Rapor filtreleri'),
+    screen.getByLabelText('Performans özeti'), screen.getByText('zero.wav').closest('.report-layout')!];
+  for (const block of blocks) expect(block).toHaveClass('reveal');
+});
