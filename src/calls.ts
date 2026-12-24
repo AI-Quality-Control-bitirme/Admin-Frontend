@@ -8,9 +8,13 @@ export type CallStatus = {
   fileName: string;
   representativeName?: string | null;
   productId?: string | null;
+  /** YYYY-MM-DD, or missing when nobody gave it. */
+  callDate?: string | null;
   stage: CallStage;
   isTerminal: boolean;
   errorMessage: string | null;
+  /** The AI provider refuses more requests for now, so the evaluation takes longer. */
+  waitingForLlmLimit?: boolean;
   uploadedAt: string;
   updatedAt: string | null;
 };
@@ -27,6 +31,8 @@ export type CallListItem = {
   uploadedAt: string;
   evaluationPhase: EvaluationPhase;
   overallScore: number | null;
+  /** What the representative sees, or null while the card is not published. */
+  publishedScore: number | null;
   callType: string | null;
   scorecardReady: boolean;
   errorMessage: string | null;
@@ -59,6 +65,8 @@ export type TranscriptResult =
 export type CallMetadata = {
   representativeId: string;
   productId: string;
+  /** YYYY-MM-DD, or empty when it is not known. */
+  callDate: string;
   externalCallId: string;
   callerNumber: string;
   calleeNumber: string;
@@ -72,9 +80,11 @@ type ApiCallStatus = {
   original_filename: string;
   representative_name?: string | null;
   product_id?: string | null;
+  call_date?: string | null;
   stage: CallStage;
   is_terminal: boolean;
   error_message: string | null;
+  waiting_for_llm_limit?: boolean;
   uploaded_at: string;
   updated_at: string | null;
 };
@@ -89,6 +99,7 @@ type ApiCallListItem = {
   uploaded_at: string;
   evaluation_phase: EvaluationPhase;
   overall_score: number | null;
+  published_score?: number | null;
   call_type: string | null;
   scorecard_ready: boolean;
   error_message: string | null;
@@ -114,6 +125,8 @@ export const stageLabels: Record<CallStage, string> = {
   evaluation_complete: 'Değerlendirme tamamlandı',
   failed: 'Başarısız',
 };
+
+export const llmWaitMessage = 'Gemini istek sınırı doldu, bekleniyor…';
 
 export const evaluationPhaseLabels: Record<EvaluationPhase, string> = {
   none: 'İşleniyor',
@@ -205,9 +218,11 @@ function toStatus(body: ApiCallStatus): CallStatus {
     fileName: body.original_filename,
     representativeName: body.representative_name,
     productId: body.product_id,
+    callDate: body.call_date,
     stage: body.stage,
     isTerminal: body.is_terminal,
     errorMessage: body.error_message,
+    waitingForLlmLimit: body.waiting_for_llm_limit === true,
     uploadedAt: body.uploaded_at,
     updatedAt: body.updated_at,
   };
@@ -218,6 +233,7 @@ export async function uploadCall(file: File, metadata: CallMetadata): Promise<Ca
   form.append('representative_id', metadata.representativeId);
   form.append('product_id', metadata.productId.trim().toUpperCase());
   form.append('audio', file, file.name);
+  if (metadata.callDate) form.append('call_date', metadata.callDate);
   if (metadata.externalCallId.trim()) form.append('external_call_id', metadata.externalCallId.trim());
   if (metadata.callerNumber.trim()) form.append('caller_number', metadata.callerNumber.trim());
   if (metadata.calleeNumber.trim()) form.append('callee_number', metadata.calleeNumber.trim());
@@ -243,6 +259,7 @@ function toListItem(body: ApiCallListItem): CallListItem {
     uploadedAt: body.uploaded_at,
     evaluationPhase: body.evaluation_phase,
     overallScore: body.overall_score,
+    publishedScore: body.published_score ?? null,
     callType: body.call_type,
     scorecardReady: body.evaluation_phase === 'complete' && body.scorecard_ready,
     errorMessage: body.error_message,
@@ -279,12 +296,16 @@ export async function saveTranscriptEdits(
   callId: string,
   transcriptionId: string,
   segments: Array<{ segment_id: string; speaker: SpeakerRole; text: string }>,
+  versionNumber?: number,
 ): Promise<CallTranscript> {
   const response = await request(`/calls/${encodeURIComponent(callId)}/transcript`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ transcription_id: transcriptionId, segments }),
+    body: JSON.stringify({ transcription_id: transcriptionId, segments, version_number: versionNumber }),
   });
+  if (response.status === 409) {
+    throw new ApiError('Kaydedilmedi: bu skor kartı siz açtıktan sonra değişti. Sayfayı yenileyin.', 409);
+  }
   if (!response.ok) throw await toApiError(response);
   return toTranscript((await response.json()) as ApiTranscript);
 }

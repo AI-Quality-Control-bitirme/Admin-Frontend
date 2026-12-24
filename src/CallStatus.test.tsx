@@ -167,10 +167,82 @@ describe('CallStatusPage', () => {
     expect(request.mock.calls[2][0]).toBe('http://admin.test/calls/' + callId + '/evaluation/draft');
     expect(screen.queryByText('Demo skor kartı')).toBeNull();
     if (kind === 'ready') {
-      expect(await screen.findByRole('link', { name: 'AI taslak skor kartı' }))
+      expect(await screen.findByRole('link', { name: 'Skor kartına git' }))
         .toHaveAttribute('href', '#/calls/' + callId + '/scorecard');
+      expect(screen.queryByText('AI taslak skor kartı')).toBeNull();
     } else {
       expect(screen.queryByRole('link', { name: /skor kartı/i })).toBeNull();
     }
+  });
+
+  it('says that it waits for the AI limit only while it does', async () => {
+    const responses = [
+      status('evaluating', { waiting_for_llm_limit: true }),
+      status('evaluating', { waiting_for_llm_limit: false }),
+    ];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async url => String(url).endsWith('/transcript')
+      ? json(200, transcript) : json(200, responses.length > 1 ? responses.shift() : responses[0]));
+    render(<CallStatusPage callId={callId} pollMs={60} />);
+    const notice = 'Gemini istek sınırı doldu, bekleniyor…';
+    expect(await screen.findByText(notice)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(notice)).toBeNull());
+  });
+
+  it('shows the call date when there is one', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async url => String(url).endsWith('/transcript')
+      ? json(200, transcript) : json(200, status('transcribed', { is_terminal: true, call_date: '2026-12-01' })));
+    render(<CallStatusPage callId={callId} />);
+    expect(await screen.findByText('1 Aralık 2026')).toBeInTheDocument();
+  });
+
+  it('shows no speaker names until the announcement check is over', async () => {
+    const segments = [{ segment_id: 'seg-1', start_ms: 0, end_ms: 11000, text: 'Lütfen hatta kalınız.', speaker: 'customer' }];
+    let stage = 'evaluating';
+    let release = () => {};
+    const draftGate = new Promise<void>(resolve => { release = resolve; });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
+      if (String(url).endsWith('/transcript')) return json(200, { ...transcript, segments });
+      if (!String(url).endsWith('/evaluation/draft')) return json(200, status(stage));
+      await draftGate;
+      return json(200, {
+        call_id: callId, ivr_segment_ids: ['seg-1'],
+        agents: [{ criteria: [{ criterion_id: 'COM1' }] }], transcript: { ...transcript, segments },
+      });
+    });
+    render(<CallStatusPage callId={callId} pollMs={20} canEditSpeakers />);
+    const checking = 'Konuşmacılar ve otomatik anonslar kontrol ediliyor…';
+    expect(await screen.findByText(checking)).toBeInTheDocument();
+    expect(screen.getByText('Lütfen hatta kalınız.')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).toBeNull();
+
+    stage = 'evaluation_complete';
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Değerlendirme tamamlandı'));
+    expect(screen.getByText(checking)).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).toBeNull();
+
+    release();
+    expect(await screen.findByText('Telesekreter · Puan dışı')).toBeInTheDocument();
+    expect(screen.queryByText(checking)).toBeNull();
+  });
+
+  it('labels the automated announcement like the scorecard does', async () => {
+    const segments = [
+      { segment_id: 'seg-1', start_ms: 0, end_ms: 11000, text: 'Lütfen hatta kalınız.', speaker: 'customer' },
+      { segment_id: 'seg-2', start_ms: 11000, end_ms: 13000, text: 'Fiyat alacaktım.', speaker: 'customer' },
+    ];
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(json(200, status('evaluation_complete')))
+      .mockResolvedValueOnce(json(200, { ...transcript, segments }))
+      .mockResolvedValueOnce(json(200, {
+        call_id: callId,
+        ivr_segment_ids: ['seg-1'],
+        agents: [{ criteria: [{ criterion_id: 'COM1' }] }],
+        transcript: { ...transcript, segments },
+      }));
+    render(<CallStatusPage callId={callId} canEditSpeakers />);
+    const label = await screen.findByText('Telesekreter · Puan dışı');
+    expect(label.closest('li')).toHaveTextContent('Lütfen hatta kalınız.');
+    expect(label.closest('li')).toHaveClass('ivr');
+    expect(screen.getAllByRole('combobox')).toHaveLength(1);
   });
 });

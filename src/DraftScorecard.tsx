@@ -1,9 +1,12 @@
 import { apiFetch } from './api';
 import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
 import { Recording, type Playback } from './Recording';
+import { Dialog } from './Dialog';
+import { EvaluationVersions, OldVersionBar } from './EvaluationVersions';
 import { Icon } from './Icon';
 import {
   fetchCallStatus,
+  llmWaitMessage,
   rerunEvaluation,
   saveTranscriptEdits,
   statusPollMs,
@@ -17,16 +20,24 @@ import {
   displayScore,
   hotelFromTools,
   loadDraftScorecard,
+  loadVersion,
+  loadVersions,
+  makeVersionCurrent,
   productFromTools,
+  readableEvaluationError,
   saveDraftScorecard,
   scoreTone,
   toolsForCriterion,
   weightedScore,
   type CriterionEvaluation,
   type DraftScorecard,
+  type EvaluationVersion,
   type ToolCallLog,
   type TranscriptCorrection,
 } from './evaluation';
+
+// Longest run on the server: three attempts of up to 180 seconds, with the waits between them.
+const maxRerunMs = 12 * 60 * 1000;
 
 const speakerLabels: Record<SpeakerRole, string> = {
   representative: 'Temsilci',
@@ -143,16 +154,31 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
   const [selectedAgent, setSelectedAgent] = useState<string | null>(null);
   const [view, setView] = useState<DeskView>('scores');
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [busy, setBusy] = useState<'save' | 'publish' | 'rerun' | null>(null);
-  const [published, setPublished] = useState(false);
+  const [notice, showNotice] = useState('');
+  // The version the notice offers to go back to.
+  const [previous, setPrevious] = useState<number | null>(null);
+  function setNotice(text: string, before: number | null = null) {
+    showNotice(text);
+    setPrevious(before);
+  }
+  const [busy, setBusy] = useState<'save' | 'publish' | 'rerun' | 'version' | null>(null);
+  const [versions, setVersions] = useState<EvaluationVersion[]>([]);
+  // An older version is on the screen. It cannot be edited.
+  const [viewing, setViewing] = useState(false);
+  // Runs once the person decided what happens to the unsaved edits.
+  const [leaving, setLeaving] = useState<number | null>(null);
+  const [confirmingPublish, setConfirmingPublish] = useState(false);
   async function publish() {
-    if (!callId || !draft?.version || !window.confirm('Kaydedilen kart temsilci ve takım raporuna açılacak. Yayınlansın mı?')) return;
+    setConfirmingPublish(false);
+    if (!callId || !draft?.version) return;
     setBusy('publish');
     setError('');
     try {
       await apiFetch('/calls/' + encodeURIComponent(callId) + '/evaluation/publish?version=' + encodeURIComponent(draft.version), { method: 'POST' });
-      setPublished(true);
+      show({
+        ...draft, published: true, unpublished_changes: false,
+        published_version: draft.version_number, published_score: draft.overall_score,
+      }, false);
       setNotice('Skor kartı yayınlandı.');
     } catch (cause) {
       setNotice(cause instanceof Error ? cause.message : 'Yayınlanamadı.');
@@ -168,7 +194,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
     if (fromEvidence) setView('transcript');
     player.current?.playAt(part.start_ms);
   }
-  const editable = Boolean(canEdit && callId);
+  const editable = Boolean(canEdit && callId && !viewing);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -177,11 +203,13 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
     setView('scores');
     setSaved(null);
     setDraft(null);
+    setVersions([]);
+    setViewing(false);
+    setLeaving(null);
     setError('');
     setNotice('');
     void loadDraftScorecard(callId, controller.signal)
       .then(data => {
-        setPublished(Boolean(data.published));
         setSaved(data);
         setDraft(cloneScorecard(data));
         setSelectedAgent(data.agents[0]?.agent ?? null);
@@ -199,6 +227,56 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
     if (view !== 'transcript' || !highlighted) return;
     rows.current.get(highlighted)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
   }, [view, highlighted]);
+
+  // Every save, rerun and change of version replaces the saved card, so the list follows it.
+  const versionNumber = saved?.version_number;
+  useEffect(() => {
+    if (!callId || versionNumber === undefined) return;
+    const controller = new AbortController();
+    // Without the list the card itself still works.
+    loadVersions(callId, controller.signal).then(setVersions).catch(() => {});
+    return () => controller.abort();
+  }, [callId, versionNumber, saved]);
+
+  function show(data: DraftScorecard, old: boolean) {
+    setSaved(data);
+    setDraft(cloneScorecard(data));
+    setHighlighted(null);
+    setViewing(old);
+  }
+
+  async function changeVersion(load: () => Promise<DraftScorecard>, old: boolean, done?: (data: DraftScorecard) => string) {
+    setLeaving(null);
+    setBusy('version');
+    setError('');
+    setNotice('');
+    try {
+      const data = await load();
+      show(data, old);
+      if (done) setNotice(done(data));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Versiyon açılamadı.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function openVersion(number: number, saveFirst = false) {
+    if (!callId) return;
+    if (versions.find(version => version.number === number)?.current) {
+      void changeVersion(() => loadDraftScorecard(callId), false);
+      return;
+    }
+    void changeVersion(async () => {
+      if (saveFirst) await persist();
+      return loadVersion(callId, number);
+    }, true);
+  }
+
+  function useAsCurrent(number: number) {
+    if (!callId) return;
+    void changeVersion(() => makeVersionCurrent(callId, number), false, data => `V${data.version_number} artık güncel.`);
+  }
 
   const dirty = useMemo(() => JSON.stringify(saved) !== JSON.stringify(draft), [saved, draft]);
 
@@ -236,6 +314,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
         speaker: segment.speaker,
         text: segment.text,
       })),
+      draft.version_number,
     );
     return saveDraftScorecard(callId, { ...draft, overall_score: overallFrom(draft) });
   }
@@ -256,38 +335,50 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
     }
   }
 
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = false;
+    return () => { left.current = true; };
+  }, []);
+
   async function rerun() {
     if (!editable || !callId || !draft || busy) return;
+    const before = versions.find(version => version.current);
+    let scoreBefore = saved?.overall_score ?? null;
     setBusy('rerun');
     setError('');
-    setNotice('Transkript kaydedildi, değerlendirme yeniden çalışıyor…');
+    const running = dirty ? 'Değişiklikler kaydedildi, değerlendirme yeniden çalışıyor…' : 'Değerlendirme yeniden çalışıyor…';
+    setNotice(running);
     try {
-      await saveTranscriptEdits(
-        callId,
-        draft.transcript.transcriptionId,
-        draft.transcript.segments.map(segment => ({
-          segment_id: segment.segment_id,
-          speaker: segment.speaker,
-          text: segment.text,
-        })),
-      );
+      if (dirty) {
+        const kept = await persist();
+        show(kept, false);
+        scoreBefore = kept.overall_score;
+      }
       await rerunEvaluation(callId);
-      for (let attempt = 0; attempt < 40; attempt += 1) {
+      const deadline = Date.now() + maxRerunMs;
+      while (Date.now() < deadline) {
         await new Promise(resolve => window.setTimeout(resolve, statusPollMs));
+        if (left.current) return;
         const status = await fetchCallStatus(callId);
+        setNotice(status.waitingForLlmLimit ? llmWaitMessage : running);
         if (status.stage === 'evaluation_complete') {
-          if (status.errorMessage) throw new Error(status.errorMessage);
+          if (status.errorMessage) {
+            throw new Error(`Yeniden değerlendirme başarısız, önceki sonuç duruyor. (${readableEvaluationError(status.errorMessage)})`);
+          }
           const next = await loadDraftScorecard(callId);
-          setSaved(next);
-          setDraft(cloneScorecard(next));
+          show(next, false);
           setSelectedAgent(next.agents[0]?.agent ?? null);
-          setNotice('Yeni değerlendirme raporu hazır.');
+          if (before && next.version_number !== undefined) {
+            setNotice(`V${next.version_number} hazır: ${displayScore(next.overall_score)} (önceki ${displayScore(scoreBefore)}).`, before.number);
+          } else setNotice('Yeni değerlendirme raporu hazır.');
           return;
         }
         if (status.stage === 'failed') throw new Error(status.errorMessage || 'Değerlendirme tamamlanamadı.');
       }
-      throw new Error('Değerlendirme zaman aşımına uğradı.');
+      throw new Error('Değerlendirme hâlâ sürüyor. Sonucu çağrı durumu ekranından izleyebilirsiniz.');
     } catch (caught) {
+      setNotice('');
       setError(caught instanceof Error ? caught.message : 'Yeniden değerlendirme başarısız.');
     } finally {
       setBusy(null);
@@ -301,6 +392,11 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
   const onlyIvr = Boolean(draft?.transcript.segments.length && draft.transcript.segments.every(s => ivr.has(s.segment_id)));
   const liveScore = draft ? (dirty ? overallFrom(draft) : draft.overall_score) : null;
   const activeAgent = draft?.agents.find(agent => agent.agent === selectedAgent) ?? draft?.agents[0];
+  const published = Boolean(draft?.published);
+  // The draft was corrected, or another version became current, after the publication.
+  const changed = published && Boolean(draft?.unpublished_changes);
+  const otherVersion = draft?.published_version && draft.published_version !== draft.version_number
+    ? `V${draft.published_version} yayında` : 'Yayında';
   const productId = draft ? productFromTools(draft.tool_calls) : null;
   const hotelName = draft ? hotelFromTools(draft.tool_calls) : null;
 
@@ -331,12 +427,15 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
             <span className={draft.review_required ? 'score-flag score-flag-warn' : 'score-flag'}>
               {draft.review_required ? 'İnceleme gerekli' : 'İnceleme gerekmiyor'}
             </span>
-            {published ? <span className="score-flag score-flag-ok">Yayınlandı</span> : null}
-            {!editable ? <span className="draft-badge" role="status">AI taslağı — onaylanmadı</span> : null}
+            {published ? <span className="score-flag score-flag-ok">
+              {changed ? `${otherVersion}: ${displayScore(draft.published_score ?? null)}` : 'Yayınlandı'}
+            </span> : null}
+            {changed && !viewing ? <span className="score-flag score-flag-warn">Taslak onay bekliyor</span> : null}
+            {!editable && !viewing ? <span className="draft-badge" role="status">AI taslağı — onaylanmadı</span> : null}
           </div>
           {editable ? <div className="score-desk-actions">
-            {canPublish && <button type="button" className="secondary" disabled={!draft.version || published || dirty || Boolean(busy)}
-              onClick={() => void publish()}>{published ? 'Yayınlandı' : 'Onayla ve yayınla'}</button>}
+            {canPublish && <button type="button" className="secondary" disabled={!draft.version || (published && !changed) || dirty || Boolean(busy)}
+              onClick={() => setConfirmingPublish(true)}>{changed ? 'Değişikliği yayınla' : published ? 'Yayınlandı' : 'Onayla ve yayınla'}</button>}
             <button type="button" className="secondary" disabled={!dirty || Boolean(busy)} onClick={() => {
               if (saved) setDraft(cloneScorecard(saved));
               setNotice('');
@@ -351,8 +450,33 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
         </div>
       </header>
 
+      <EvaluationVersions versions={versions} shown={draft.version_number} disabled={Boolean(busy)}
+        onOpen={number => { if (dirty) setLeaving(number); else openVersion(number); }} />
+      {viewing && draft.version_number !== undefined ? <OldVersionBar version={draft.version_number} disabled={Boolean(busy)}
+        canUse={canEdit} onUse={() => useAsCurrent(draft.version_number!)}
+        onBack={() => { if (callId) void changeVersion(() => loadDraftScorecard(callId), false); }} /> : null}
+
+      {confirmingPublish ? <Dialog title={changed ? 'Değişikliği yayınla' : 'Skor kartını yayınla'} onClose={() => setConfirmingPublish(false)}
+        actions={<button type="button" className="primary" onClick={() => void publish()}>Yayınla</button>}>
+        <p>{changed
+          ? `Temsilci ve raporlar ${displayScore(draft.published_score ?? null)} yerine ${displayScore(draft.overall_score)} puanlı bu kartı görecek. Yayınlansın mı?`
+          : 'Kaydedilen kart temsilci ve takım raporuna açılacak. Yayınlansın mı?'}</p>
+      </Dialog> : null}
+      {leaving !== null ? <Dialog title="Kaydedilmemiş değişiklikler" onClose={() => setLeaving(null)} actions={<>
+        <button type="button" className="secondary" onClick={() => openVersion(leaving)}>Kaydetmeden geç</button>
+        <button type="button" className="primary" onClick={() => openVersion(leaving, true)}>Kaydet ve geç</button>
+      </>}>
+        <p>V{leaving} açılmadan önce bu versiyondaki değişiklikler kaydedilsin mi?</p>
+      </Dialog> : null}
       {callId && <Recording key={callId} ref={player} callId={callId} onReady={setReady} />}
-      {notice ? <p className="score-notice" role="status">{notice}</p> : null}
+      {notice ? <div className="score-notice">
+        <p role="status">{notice}</p>
+        {previous !== null ? <button type="button" className="secondary compact-button" disabled={Boolean(busy)}
+          onClick={() => useAsCurrent(previous)}>Öncekine dön</button> : null}
+      </div> : null}
+      {draft.failed_agents.length ? <section className="panel score-desk-panel"><p className="message" role="status">
+        AI şu bölümler için sonuç veremedi: {draft.failed_agents.map(key => agentTitles[key] ?? key).join(', ')}.
+        {' '}Genel puan bu bölümler olmadan hesaplandı. Çağrıyı yeniden değerlendirebilirsiniz.</p></section> : null}
 
       <div className="score-desk-nav" role="tablist" aria-label="Skor kartı bölümleri">
         {deskViews.map(item => (

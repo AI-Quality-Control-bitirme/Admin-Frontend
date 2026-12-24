@@ -1,9 +1,10 @@
 import { DraftScorecardPage } from './DraftScorecard';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { MyCards, TeamReport } from './Reports';
 import { fetchCompanies } from './companies';
+import { enableDialogs } from './test/dialog';
 import { companyUsers } from './users';
 
 beforeEach(() => sessionStorage.setItem('rezona-auth-token', 'session'));
@@ -61,7 +62,8 @@ it('renders team results from the assigned team report', async () => {
 });
 
 it('approves the actual reviewed version for a real call', async () => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  enableDialogs();
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
   const fetch = vi.spyOn(globalThis, 'fetch')
     .mockResolvedValueOnce(response({ call_id: 'call-1', version: 'v1', overall_score: 90,
       agents: [{ agent: 'communication', rubric_version: 'r1', criteria: [{ criterion_id: 'COM1', score: 5,
@@ -70,7 +72,16 @@ it('approves the actual reviewed version for a real call', async () => {
     .mockResolvedValueOnce(new Response(null, { status: 404 })) // recording unavailable
     .mockResolvedValueOnce(response({ published: true }));
   render(<DraftScorecardPage callId="call-1" backHref="#" canEdit canPublish />);
-  await userEvent.click(await screen.findByRole('button', { name: 'Onayla ve yayınla' }));
+  const open = await screen.findByRole('button', { name: 'Onayla ve yayınla' });
+  await userEvent.click(open);
+  await userEvent.click(within(screen.getByRole('dialog', { name: 'Skor kartını yayınla' })).getByRole('button', { name: 'Vazgeç' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(2);
+
+  await userEvent.click(open);
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Yayınla' }));
+  expect(confirm).not.toHaveBeenCalled();
+  expect(screen.queryByRole('dialog')).toBeNull();
   expect(await screen.findByRole('button', { name: 'Yayınlandı' })).toBeDisabled();
   expect(fetch.mock.calls[2][0]).toBe('http://admin.test/calls/call-1/evaluation/publish?version=v1');
   expect(fetch.mock.calls[2][1]?.method).toBe('POST');

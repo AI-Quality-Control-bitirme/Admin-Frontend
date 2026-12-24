@@ -6,6 +6,7 @@ import {
   fetchCallStatus,
   fetchTranscript,
   isTransient,
+  llmWaitMessage,
   stageLabels,
   stageOrder,
   statusPollMs,
@@ -14,6 +15,7 @@ import {
 } from './calls';
 
 const dates = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const days = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const maxRetryMs = 15000;
 
 function message(error: unknown): string {
@@ -91,18 +93,24 @@ export function CallStatusPage({ callId, pollMs = statusPollMs, canEditSpeakers 
     };
   }, [callId, pollMs]);
 
-  const [readyId, setReadyId] = useState<string | null>(null);
+  // Set only when this call has a usable draft.
+  const [ready, setReady] = useState<{ callId: string; ivrSegmentIds: string[] } | null>(null);
+  const [draftSettled, setDraftSettled] = useState(false);
   const completed = status?.stage === 'evaluation_complete' && status.callId === callId;
   useEffect(() => {
-    setReadyId(null);
+    setReady(null);
+    setDraftSettled(false);
     if (!completed) return;
     const controller = new AbortController();
-    void loadDraftScorecard(callId, controller.signal).then(() => {
-      if (!controller.signal.aborted) setReadyId(callId);
-    }).catch(() => { /* The transcript remains available without a usable draft. */ });
+    void loadDraftScorecard(callId, controller.signal).then(draft => {
+      if (!controller.signal.aborted) setReady({ callId, ivrSegmentIds: draft.ivr_segment_ids ?? [] });
+    }).catch(() => { /* The transcript remains available without a usable draft. */ })
+      .finally(() => { if (!controller.signal.aborted) setDraftSettled(true); });
     return () => controller.abort();
   }, [callId, completed]);
 
+  const scorecard = completed && ready?.callId === callId ? ready : null;
+  const checkingSpeakers = status?.stage === 'evaluating' || (completed && !draftSettled);
   const live = status && !status.isTerminal;
 
   return <>
@@ -112,8 +120,6 @@ export function CallStatusPage({ callId, pollMs = statusPollMs, canEditSpeakers 
     </div>
     <div className="back-bar">
       <a className="secondary compact-button" href="#/calls/new"><Icon name="arrowLeft" />Yeni yükleme</a>
-      {completed && readyId === callId && !error &&
-        <a className="secondary compact-button" href={`#/calls/${encodeURIComponent(callId)}/scorecard`}>AI taslak skor kartı</a>}
     </div>
 
     {error ? <section className="panel reveal">
@@ -127,12 +133,16 @@ export function CallStatusPage({ callId, pollMs = statusPollMs, canEditSpeakers 
       <p className="muted">Çağrı durumu yükleniyor…</p>
     </section> : <>
       <section className="panel reveal" aria-labelledby="status-title">
-        <div className="panel-top">
+        <div className="panel-top call-top">
           <h2 id="status-title">{status.fileName}</h2>
           <p>Temsilci · {status.representativeName ?? "—"}</p>
           <span className="stage-badge" data-stage={status.stage} role="status" aria-live="polite">{stageLabels[status.stage]}</span>
         </div>
         <Steps status={status} hasTranscript={Boolean(transcript)} />
+        {status.waitingForLlmLimit ? <p className="in-progress llm-wait"><span className="spinner" aria-hidden="true" />
+          {llmWaitMessage}</p> : null}
+        {scorecard ? <a className="primary scorecard-link" href={`#/calls/${encodeURIComponent(callId)}/scorecard`}>
+          <Icon name="clipboardCheck" />Skor kartına git</a> : null}
         {warning ? <p className="message" role="alert">{warning}</p> : null}
         {status.stage === 'failed' ? <p className="message" role="alert">
           {transcript ? 'Değerlendirme tamamlanamadı' : 'Transkript oluşturulamadı'}
@@ -141,6 +151,7 @@ export function CallStatusPage({ callId, pollMs = statusPollMs, canEditSpeakers 
         <dl className="id-list">
           <div><dt>Çağrı ID</dt><dd><code>{status.callId}</code></dd></div>
           <div><dt>Correlation ID</dt><dd><code>{status.correlationId}</code></dd></div>
+          {status.callDate ? <div><dt>Çağrı tarihi</dt><dd>{days.format(new Date(status.callDate))}</dd></div> : null}
           <div><dt>Yüklenme</dt><dd>{dates.format(new Date(status.uploadedAt))}</dd></div>
           {status.updatedAt ? <div><dt>Son güncelleme</dt><dd>{dates.format(new Date(status.updatedAt))}</dd></div> : null}
         </dl>
@@ -151,7 +162,8 @@ export function CallStatusPage({ callId, pollMs = statusPollMs, canEditSpeakers 
           ? <>
             {transcript.language ? <p className="muted">Dil: {transcript.language}</p> : null}
             <SpeakerTranscript key={transcript.transcriptionId} callId={callId}
-              transcript={transcript} canEdit={canEditSpeakers} />
+              transcript={transcript} canEdit={canEditSpeakers} ivrSegmentIds={scorecard?.ivrSegmentIds}
+              checking={checkingSpeakers} />
           </>
           : status.stage === 'failed'
             ? <p className="muted">Bu çağrı için transkript yok.</p>

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CallUpload } from './CallUpload';
@@ -79,6 +79,28 @@ describe('CallUpload', () => {
     expect(body.get('product_id')).toBe('IST-NYE');
     expect(body.get('external_call_id')).toBe('pbx-42');
     expect(body.has('caller_number')).toBe(false);
+  });
+
+  it('sends today as the call date unless it is changed or cleared', async () => {
+    const now = new Date();
+    const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+    const user = userEvent.setup();
+    for (const [change, sent] of [[null, today], ['2026-01-05', '2026-01-05'], ['', null]] as const) {
+      const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(201, uploaded));
+      const view = render(<CallUpload />);
+      const field = screen.getByLabelText('Çağrı tarihi');
+      expect(field).toHaveValue(today);
+      expect(field).toHaveAttribute('max', today);
+      if (change !== null) fireEvent.change(field, { target: { value: change } });
+      await user.upload(screen.getByLabelText('Ses dosyası'), mp3());
+      await user.selectOptions(await screen.findByRole('combobox'), 'rep-1');
+      await user.type(screen.getByLabelText('Ürün kodu'), 'IST-NYE');
+      await user.click(screen.getByRole('button', { name: 'Yükle' }));
+      await screen.findByRole('heading', { name: 'Kayıt yüklendi' });
+      expect(((fetchMock.mock.lastCall as [string, RequestInit])[1].body as FormData).get('call_date')).toBe(sent);
+      expect(field).toHaveValue(today);
+      view.unmount();
+    }
   });
 
   it('uploads a WAV recorded by a phone system', async () => {

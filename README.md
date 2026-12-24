@@ -30,7 +30,7 @@ Oturum açan kullanıcı doğrudan rolüne ait panele yönlendirilir. `src/auth.
 
 ## Çağrı yükleme ve işlem durumu (SCRUM-81)
 
-Company Admin ve HR kullanıcıları menüdeki **Çağrı yükle** (`#/calls/new`) ekranından şirketlerindeki aktif bir temsilciyi seçip MP3 veya WAV kaydı yükler. Tarayıcı dosya uzantısını, medya türünü ve `VITE_MAX_UPLOAD_MB` boyut sınırını kontrol eder. Geçersiz dosyada istek gönderilmez ve hata alanın altında gösterilir. Harici çağrı numarası, arayan ve aranan numara isteğe bağlıdır.
+Company Admin ve HR kullanıcıları menüdeki **Çağrı yükle** (`#/calls/new`) ekranından şirketlerindeki aktif bir temsilciyi seçip MP3 veya WAV kaydı yükler. Tarayıcı dosya uzantısını, medya türünü ve `VITE_MAX_UPLOAD_MB` boyut sınırını kontrol eder. Geçersiz dosyada istek gönderilmez ve hata alanın altında gösterilir. Harici çağrı numarası, arayan ve aranan numara isteğe bağlıdır. **Çağrı tarihi** kaydın yapıldığı gündür; bugün seçili gelir, bilinmiyorsa boş bırakılır. AI, müşterinin eksik söylediği tarihleri bu güne göre yorumlar.
 
 Yükleme `POST /calls` ile Admin Backend'e gider. Backend çağrıyı STT Service'e iletir ve bir `correlation_id` üretir. Başarılı yüklemede çağrı ID'si ve correlation ID ekranda gösterilir; aynı oturumdaki yüklemeler sayfanın altında listelenir.
 
@@ -39,16 +39,15 @@ Yükleme `POST /calls` ile Admin Backend'e gider. Backend çağrıyı STT Servic
 ## Konuşmacı rolü düzeltme (SCRUM-82)
 
 Segmentli bir transkript hazır olduğunda çağrı durum ekranında her bölümün
-zaman aralığı ve konuşmacı rolü görünür. HR rolü temsilci ve müşteri
+zaman aralığı ve konuşmacı rolü görünür. HR ve Company Admin temsilci ve müşteri
 etiketlerini değiştirebilir. **Rolleri kaydet** düğmesi yalnızca değişen
-etiketleri gönderir. Aynı çağrıyı yenileyerek kaydı doğrulayın. Company Admin
-hesabında aynı ekran salt okunur. Düz metin transkriptler eskisi gibi gösterilir.
+etiketleri gönderir. Aynı çağrıyı yenileyerek kaydı doğrulayın. Düz metin transkriptler eskisi gibi gösterilir.
 
 ## Takımlar ve yayınlanan kartlar
 
 Company Admin, Takımlar ekranından takım oluşturur. Kullanıcılar ekranında yeni hesaba parola, rol ve takım tanımlar. Üyelik sonradan düzenlenebilir. Kullanıcı, takım ve şirket kayıtları Admin API üzerinden okunur.
 
-`#/calls/<çağrı-id>/scorecard` her zaman gerçek taslağı getirir. HR ve Company Admin bu taslağı düzenleyebilir. Company Admin kaydedilen sürümü **Onayla ve yayınla** ile bir kez yayınlayabilir. Sonraki taslak düzenlemeleri yayınlanmış kopyayı değiştirmez. HR raporları mevcut takım üyeliğine göre hesaplanır.
+`#/calls/<çağrı-id>/scorecard` her zaman gerçek taslağı getirir. HR ve Company Admin bu taslağı düzenleyebilir. İkisi de kaydedilen sürümü **Onayla ve yayınla** ile yayınlayabilir. Sonraki düzenlemeler yayınlanmış kartı değiştirmez; **Değişikliği yayınla** ile onaylanınca temsilci ve raporlar yeni kartı görür. Rapor ekranı yalnızca yayınlanan puanları sayar. HR raporları mevcut takım üyeliğine göre hesaplanır.
 
 ## AI taslak skor kartı (SCRUM-106)
 
@@ -56,6 +55,16 @@ HR ve şirket yöneticileri, değerlendirmesi tamamlanan çağrının kartını
 `#/calls/<çağrı-id>/scorecard` adresinde açabilir. Panel yalnızca
 `GET /calls/{id}/evaluation/draft` yanıtındaki ilgili çağrıya ait kartı gösterir.
 Başarısız veya henüz sonucu bulunmayan çağrılarda durum ekranı kullanılabilir.
+Değerlendirme tamamlanınca durum ekranında **Skor kartına git** düğmesi çıkar ve
+otomatik anonslar orada da "Telesekreter · Puan dışı" olarak görünür.
+
+AI sağlayıcısının istek sınırı dolduğunda durum ekranı ve skor kartı
+"Gemini istek sınırı doldu, bekleniyor…" yazar (`waiting_for_llm_limit`).
+Sonuç veremeyen ajanlar skor kartında adıyla gösterilir (`failed_agents`).
+
+Her yeniden değerlendirme yeni bir versiyon açar. İkinci versiyondan sonra skor kartında
+versiyon satırı görünür: eskisi salt okunur açılır, "Bu versiyonu kullan" onu güncel yapar.
+Puan ve transkript düzeltmeleri güncel versiyona kaydedilir.
 
 ## Ajan ve rubric ayarları (SCRUM-96)
 

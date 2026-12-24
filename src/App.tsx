@@ -194,9 +194,9 @@ function TeamPage({ users, teams, refresh }: { users: User[]; teams: string[]; r
     }}>
       <label>Takım adı<input name="name" required maxLength={100} /></label>
       <button className="primary" disabled={saving}>Takım oluştur</button>
+      <p className="hint">Takıma üye eklemek için <a href={userUrl()}>Kullanıcılar</a> sayfasında kişiyi düzenleyin.</p>
       {error && <p role="alert">{error}</p>}
     </form>
-    <p>Üyeleri Kullanıcılar sayfasından düzenleyerek takıma ekleyebilirsiniz.</p>
     <div className="team-grid">{teams.map((team, i) => {
       const members = users.filter(user => user.team === team);
       const activeCount = members.filter(user => user.active).length;
@@ -399,8 +399,8 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
   else if (path === callUploadPage.path) content = <CallUpload />;
   else if (admin && path === reportPage.path) content = <PerformanceReport users={users} teams={groups} params={searchParams} />;
   else if (path === scorecardListPage.path) content = <ScorecardList />;
-  else if (callScorecardId) content = <DraftScorecardPage key={callScorecardId} callId={callScorecardId} backHref={admin && searchParams.has('report') ? '#/admin/reports?' + searchParams.toString() : '#/calls'} canEdit={canManageCalls} canPublish={admin} />;
-  else if (callId) content = <CallStatusPage key={callId} callId={callId} canEditSpeakers={session.role === 'HR'} />;
+  else if (callScorecardId) content = <DraftScorecardPage key={callScorecardId} callId={callScorecardId} backHref={admin && searchParams.has('report') ? '#/admin/reports?' + searchParams.toString() : '#/calls'} canEdit={canManageCalls} canPublish={canManageCalls} />;
+  else if (callId) content = <CallStatusPage key={callId} callId={callId} canEditSpeakers={canManageCalls} />;
   else if (path === '/operator') content = <OperatorPage team={teams[0]} session={session} />;
   else if (path === '/hr') content = <TeamReport key={groups[0]?.id} team={groups[0]} />;
   else if (path === '/admin/users') content = <Directory key={hash} params={searchParams} {...viewProps} />;

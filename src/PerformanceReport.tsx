@@ -48,7 +48,7 @@ export function PerformanceReport({users, teams, params}: Props) {
     const controller = new AbortController();
     setError('');
     fetchCallList(controller.signal).then(items => {
-      if (!controller.signal.aborted) setCards(items.filter(c => c.scorecardReady));
+      if (!controller.signal.aborted) setCards(items.filter(c => c.publishedScore !== null || c.scorecardReady));
     }).catch(e => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
   }, [revision]);
@@ -63,9 +63,15 @@ export function PerformanceReport({users, teams, params}: Props) {
     return (!from || day >= from) && (!to || day <= to);
   });
   const groups = new Map<string, CallListItem[]>();
-  const scope = inPeriod.filter(c => {
+  const inTeam = inPeriod.filter(c => {
     const employee = byId.get(c.representativeId ?? '');
-    if (team && (!employee || (employee.teamId || 'none') !== team)) return false;
+    return !team || Boolean(employee && (employee.teamId || 'none') === team);
+  });
+  // A report shows what was published, not a draft or a correction that waits for approval.
+  const waiting = inTeam.filter(c => c.publishedScore === null && c.overallScore !== null
+    && (!person || (c.representativeId || 'unassigned') === person)).length;
+  const published = inTeam.filter(c => c.publishedScore !== null).map(c => ({ ...c, overallScore: c.publishedScore }));
+  const scope = published.filter(c => {
     const key = c.representativeId || 'unassigned';
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key)!.push(c);
@@ -84,7 +90,7 @@ export function PerformanceReport({users, teams, params}: Props) {
   return <div className="reports">
     <div className="heading">
       <h1>Rapor</h1>
-      <p>Takım ve çalışan performansını tamamlanan skor kartları üzerinden inceleyin.</p>
+      <p>Takım ve çalışan performansını yayınlanan skor kartları üzerinden inceleyin.</p>
     </div>
     <section className="panel report-controls" aria-label="Rapor filtreleri">
       <label>Takım<select value={team} onChange={e => change({team:e.target.value, person:''})}>
@@ -131,7 +137,7 @@ export function PerformanceReport({users, teams, params}: Props) {
               <option value="recent">En yeni</option><option value="high">En yüksek puan</option><option value="low">En düşük puan</option>
             </select>
           </div>
-          {!scope.length ? <p className="empty">Bu seçim için tamamlanmış skor kartı yok.</p> :
+          {!scope.length ? <p className="empty">Bu seçim için yayınlanmış skor kartı yok.</p> :
           <div className="report-rows" key={team+person+sort}>{scope.map(c => <a className="report-row" key={c.callId}
             href={'#/calls/'+encodeURIComponent(c.callId)+'/scorecard?'+query}>
             <span className="report-score" data-tone={c.overallScore === null ? 'none' : c.overallScore >= 85 ? 'high' : c.overallScore >= 60 ? 'mid' : 'low'}>{score(c.overallScore)}</span>
@@ -139,7 +145,8 @@ export function PerformanceReport({users, teams, params}: Props) {
               <small>{dateTime.format(new Date(c.uploadedAt))}{c.productId ? ' · '+c.productId : ''}</small></span>
             <span className="report-open"><span>Dinle</span> ›</span>
           </a>)}</div>}
-          <p className="muted report-note">Yükleme tarihine göre filtrelenir. Yalnızca puanlı kartlar ortalamaya dahildir.</p>
+          {waiting > 0 && <p className="muted report-note"><a href="#/calls">{waiting} kart yayınlanmayı bekliyor</a>, yayınlanınca burada sayılır.</p>}
+          <p className="muted report-note">Yükleme tarihine göre filtrelenir. Yalnızca yayınlanan kartlar sayılır.</p>
         </section>
       </div>
     </>}

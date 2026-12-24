@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { DraftScorecardPage } from './DraftScorecard';
@@ -207,4 +207,56 @@ it('restores the original STT text after a spelling fix or a manual edit', async
   expect(screen.getByText('Orijinal: Hatice Termal Ankara, Feyziye.')).toBeVisible();
   await userEvent.click(screen.getByRole('button', { name: 'Tümünü orijinale döndür' }));
   expect(field).toHaveValue('Hatice Termal Ankara, Feyziye.');
+});
+
+it('names the agents that gave no result', async () => {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async url =>
+    String(url).endsWith('/audio') ? new Response(null, { status: 404 }) :
+      Response.json({ ...fixture, call_id: id, failed_agents: ['sales', 'communication'] }));
+  render(<DraftScorecardPage callId={id} backHref="#" />);
+  expect(await screen.findByText(/AI şu bölümler için sonuç veremedi: Satış, İletişim\./)).toBeVisible();
+});
+
+it('does not mention missing agents when every agent answered', async () => {
+  render(<DraftScorecardPage callId={id} backHref="#" />);
+  await screen.findByRole('tab', { name: 'Puanlar' });
+  expect(screen.queryByText(/sonuç veremedi/)).not.toBeInTheDocument();
+});
+
+it('waits for a long rerun, says why, and stops asking after the page is left', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    let stage: Record<string, unknown> = { stage: 'evaluating', waiting_for_llm_limit: true };
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const path = String(url);
+      if (path.endsWith('/audio')) return new Response(null, { status: 404 });
+      if (path.endsWith('/evaluation/draft')) return Response.json({ ...fixture, call_id: id });
+      if (path.endsWith('/transcript') || init?.method === 'POST') return Response.json({ segments: [] });
+      return Response.json(stage);
+    });
+    const view = render(<DraftScorecardPage callId={id} backHref="#" canEdit />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeniden değerlendir' }));
+
+    await act(() => vi.advanceTimersByTimeAsync(200_000));
+    expect(screen.getByText('Gemini istek sınırı doldu, bekleniyor…')).toBeVisible();
+    expect(screen.queryByText(/hâlâ sürüyor/)).not.toBeInTheDocument();
+
+    stage = { stage: 'evaluating' };
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(screen.queryByText('Gemini istek sınırı doldu, bekleniyor…')).not.toBeInTheDocument();
+
+    stage = { stage: 'evaluation_complete' };
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(screen.getByText('Yeni değerlendirme raporu hazır.')).toBeVisible();
+
+    stage = { stage: 'evaluating' };
+    fireEvent.click(screen.getByRole('button', { name: 'Yeniden değerlendir' }));
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    view.unmount();
+    const calls = fetchMock.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(calls + 1);
+  } finally {
+    vi.useRealTimers();
+  }
 });
