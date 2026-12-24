@@ -68,6 +68,7 @@ function formatDate(iso: string): string {
 
 function agentLabel(key: string): string {
   if (key === 'precheck') return 'Ön kontrol';
+  if (key === 'final_check') return 'Son kontrol';
   return agentTitles[key] ?? key;
 }
 

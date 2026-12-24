@@ -218,6 +218,7 @@ export const agentTitles: Record<string, string> = {
   sales: 'Satış',
   procedure: 'Prosedür',
   problem_resolution: 'Çözüm',
+  final_check: 'Son kontrol',
 };
 
 export const callTypeLabels: Record<string, string> = {
