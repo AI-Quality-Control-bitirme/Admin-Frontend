@@ -67,9 +67,6 @@ export type CallMetadata = {
   productId: string;
   /** YYYY-MM-DD, or empty when it is not known. */
   callDate: string;
-  externalCallId: string;
-  callerNumber: string;
-  calleeNumber: string;
 };
 
 export const productIdPattern = /^[A-Z0-9]+(-[A-Z0-9]+)*$/;
@@ -231,12 +228,9 @@ function toStatus(body: ApiCallStatus): CallStatus {
 export async function uploadCall(file: File, metadata: CallMetadata): Promise<CallStatus> {
   const form = new FormData();
   form.append('representative_id', metadata.representativeId);
+  if (metadata.callDate) form.append('call_date', metadata.callDate);
   form.append('product_id', metadata.productId.trim().toUpperCase());
   form.append('audio', file, file.name);
-  if (metadata.callDate) form.append('call_date', metadata.callDate);
-  if (metadata.externalCallId.trim()) form.append('external_call_id', metadata.externalCallId.trim());
-  if (metadata.callerNumber.trim()) form.append('caller_number', metadata.callerNumber.trim());
-  if (metadata.calleeNumber.trim()) form.append('callee_number', metadata.calleeNumber.trim());
   const response = await request('/calls', { method: 'POST', body: form });
   if (response.status !== 201) throw await toApiError(response);
   return toStatus((await response.json()) as ApiCallStatus);

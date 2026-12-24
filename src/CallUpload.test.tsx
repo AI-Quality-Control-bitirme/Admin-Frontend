@@ -57,7 +57,6 @@ describe('CallUpload', () => {
     render(<CallUpload />);
 
     await user.upload(screen.getByLabelText('Ses dosyası'), mp3());
-    await user.type(screen.getByLabelText('Harici çağrı no'), 'pbx-42');
     await user.selectOptions(screen.getByRole('combobox'), 'rep-1');
     await user.type(screen.getByLabelText('Ürün kodu'), 'ist-nye');
     await user.click(screen.getByRole('button', { name: 'Yükle' }));
@@ -77,8 +76,9 @@ describe('CallUpload', () => {
     expect((body.get('audio') as File).name).toBe('call-001.mp3');
     expect(body.get('representative_id')).toBe('rep-1');
     expect(body.get('product_id')).toBe('IST-NYE');
-    expect(body.get('external_call_id')).toBe('pbx-42');
+    expect(body.has('external_call_id')).toBe(false);
     expect(body.has('caller_number')).toBe(false);
+    expect(body.has('callee_number')).toBe(false);
   });
 
   it('sends today as the call date unless it is changed or cleared', async () => {
