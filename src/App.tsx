@@ -5,6 +5,7 @@ import { SignIn } from './SignIn';
 import { SuperAdminCompanyDetail, SuperAdminCompanyList } from './SuperAdminCompanies';
 import { SuperAdminEvaluationDetail, SuperAdminEvaluationList } from './SuperAdminEvaluations';
 import { apiFetch } from './api';
+import { ErrorBoundary } from './ErrorBoundary';
 import { PerformanceReport } from './PerformanceReport';
 import { MyCards, TeamReport } from './Reports';
 import { PasswordRecovery } from './PasswordRecovery';
@@ -50,6 +51,9 @@ function NewUser({ onClick }: { onClick: () => void }) {
   return <button type="button" className="primary" onClick={onClick}><Icon name="plus" />Yeni kullanıcı</button>;
 }
 
+/** A Company Admin works for the whole company, so this account never waits for a team. */
+const waitsForTeam = (user: User) => !user.team && user.role !== 'Company Admin';
+
 function UserTable({ users, onEdit, full = false }: { users: User[]; onEdit: (user: User) => void; full?: boolean }) {
   if (!users.length) return <p className="empty">Filtrelere uygun kullanıcı bulunamadı.</p>;
   return <div className="table-wrap" tabIndex={0} aria-label="Kullanıcı tablosu">
@@ -64,7 +68,7 @@ function UserTable({ users, onEdit, full = false }: { users: User[]; onEdit: (us
           <span>{user.name}{full ? <small className="account-email">{user.email}</small> : null}</span>
         </span></td>
         <td><span className="role" data-role={user.role}>{user.role}</span></td>
-        <td>{user.team || 'Atama bekliyor'}</td>
+        <td>{user.team || (waitsForTeam(user) ? 'Atama bekliyor' : '—')}</td>
         {full ? <td>{user.active ? 'Aktif' : 'Pasif'}</td> : null}
         <td>{dates.format(new Date(user.date))}</td>
         <td className="actions">{user.role === 'Company Admin' ? null : <button type="button"
@@ -119,7 +123,7 @@ function Overview({ teams, users, onNew, onEdit }: UserViewProps) {
     <section className="metrics" aria-label="Kullanıcı ve takım özeti">
       <Metric icon="users" label="Aktif kullanıcı" value={activeUsers.length} target={userUrl({ state: 'active' })} index={0} />
       <Metric icon="team" label="Takım" value={teams.length} target="#/admin/teams" index={1} />
-      <Metric icon="clock" label="Atama bekleyen" value={users.filter(user => !user.team).length} target={userUrl({ team: 'unassigned' })} index={2} />
+      <Metric icon="clock" label="Atama bekleyen" value={users.filter(waitsForTeam).length} target={userUrl({ team: 'unassigned' })} index={2} />
     </section>
     <div className="columns">
       <section className="panel reveal" style={delay(125)}>
@@ -152,7 +156,7 @@ function Directory({ teams, users, onNew, onEdit, params }: UserViewProps & { pa
   const needle = query.trim().toLocaleLowerCase('tr-TR');
   const filtered = users.filter(user =>
     (!needle || (user.name + ' ' + user.email).toLocaleLowerCase('tr-TR').includes(needle)) &&
-    (!role || user.role === role) && (!team || (user.team || 'unassigned') === team) &&
+    (!role || user.role === role) && (!team || (team === 'unassigned' ? waitsForTeam(user) : user.team === team)) &&
     (!state || state === (user.active ? 'active' : 'inactive')));
   return <>
     <Heading title="Kullanıcılar" description="Şirket kullanıcılarını, rollerini ve takım atamalarını yönetin." />
@@ -258,12 +262,21 @@ function Toolbar({ waiting, session, onSignOut }: { waiting: number; session: Se
 
 function AccessDenied({ home }: { home: string }) {
   return <>
-    <Heading title="Erişim yok" description="Bu ekran için hesabının yetkisi bulunmuyor." />
+    <Heading title="Sayfa bulunamadı" description="Bu adres yok ya da hesabının bu ekrana yetkisi bulunmuyor." />
     <a className="secondary" href={'#' + home}>Çalışma alanına dön</a>
   </>;
 }
 
-function OperatorPage({ team, session }: { team?: string; session: Session }) {
+/** The id in an address, or null when the address is broken. */
+function idFrom(part: string): string | null {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return null;
+  }
+}
+
+function OperatorPage({ team, session }: { team: string; session: Session }) {
   return <>
     <Heading title="Hesabım" description="Kendi hesap ve takım bilgilerini görüntüle." />
     <section className="panel profile-panel reveal">
@@ -271,7 +284,7 @@ function OperatorPage({ team, session }: { team?: string; session: Session }) {
       <dl>
         <div><dt>E-posta</dt><dd>{session.email}</dd></div>
         <div><dt>Rol</dt><dd>{session.role}</dd></div>
-        <div><dt>Takım</dt><dd>{team || 'Atama bekliyor'}</dd></div>
+        <div><dt>Takım</dt><dd>{team}</dd></div>
         <div><dt>Şirket</dt><dd>{session.companyName || '—'}</dd></div>
       </dl>
     </section>
@@ -292,6 +305,8 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
   const [groups, setGroups] = useState<Team[]>([]);
   const [revision, setRevision] = useState(0);
   const [loadError, setLoadError] = useState('');
+  // The first answer of the directory arrived. Until then nobody knows who has a team.
+  const [loaded, setLoaded] = useState(false);
   const teams = groups.map(team => team.name);
   const refresh = () => setRevision(value => value + 1);
   const [editor, setEditor] = useState<User | 'new' | null>(null);
@@ -310,6 +325,7 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
       if (!signal.aborted) {
         setGroups(result.teams);
         setUsers(result.users);
+        setLoaded(true);
       }
     }).catch(error => { if (!signal.aborted) setLoadError(error.message); });
     return () => controller.abort();
@@ -365,20 +381,20 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
 
   const superAdminCompanyId =
     superAdmin && path.startsWith('/super-admin/companies/')
-      ? decodeURIComponent(path.slice('/super-admin/companies/'.length))
+      ? idFrom(path.slice('/super-admin/companies/'.length))
       : null;
   const superAdminEvaluationId =
     superAdmin && path.startsWith('/super-admin/evaluations/')
-      ? decodeURIComponent(path.slice('/super-admin/evaluations/'.length))
+      ? idFrom(path.slice('/super-admin/evaluations/'.length))
       : null;
 
   const callScorecardMatch = canManageCalls && path.startsWith('/calls/') && path.endsWith('/scorecard');
   const callScorecardId = callScorecardMatch
-    ? decodeURIComponent(path.slice('/calls/'.length).replace(/\/scorecard$/, ''))
+    ? idFrom(path.slice('/calls/'.length).replace(/\/scorecard$/, ''))
     : null;
   const callId =
     canManageCalls && path.startsWith('/calls/') && path !== callUploadPage.path && !callScorecardMatch
-      ? decodeURIComponent(path.slice('/calls/'.length))
+      ? idFrom(path.slice('/calls/'.length))
       : null;
 
   const allowed =
@@ -400,21 +416,32 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
   let content;
   if (isSuperAdminRoute && !superAdmin) content = <AccessDenied home={home} />;
   else if (!allowed) content = <AccessDenied home={home} />;
-  else if (path === '/super-admin/agents') content = <SharedAgentsPage />;
+  else if (path === '/super-admin/agents') content = <>
+    <Heading title="Değerlendirme ajanları" description="Bütün şirketlerin kullandığı prompt ve kriterleri yönetin." />
+    <SharedAgentsPage />
+  </>;
   else if (path === '/super-admin/evaluations') content = <SuperAdminEvaluationList />;
   else if (superAdmin && superAdminEvaluationId) {
     content = <SuperAdminEvaluationDetail callId={superAdminEvaluationId} />;
-  } else if (path === '/admin/evaluation') content = <EvaluationSettings />;
+  } else if (path === '/admin/evaluation') content = <>
+    <Heading title="Değerlendirme" description="Şirketinin ajanlarını, kriterlerini ve kurallarını yönetin." />
+    <EvaluationSettings />
+  </>;
   else if (superAdmin && superAdminCompanyId) {
     content = <SuperAdminCompanyDetail companyId={superAdminCompanyId} />;
   } else if (superAdmin) content = <SuperAdminCompanyList />;
   else if (path === callUploadPage.path) content = <CallUpload />;
-  else if (admin && path === reportPage.path) content = <PerformanceReport users={users} teams={groups} params={searchParams} />;
+  else if (loaded && admin && path === reportPage.path) content = <PerformanceReport users={users} teams={groups} params={searchParams} />;
   else if (path === scorecardListPage.path) content = <ScorecardList />;
   else if (callScorecardId) content = <DraftScorecardPage key={callScorecardId} callId={callScorecardId} backHref={admin && searchParams.has('report') ? '#/admin/reports?' + searchParams.toString() : '#/calls'} canEdit={canManageCalls} canPublish={canManageCalls} />;
   else if (callId) content = <CallStatusPage key={callId} callId={callId} canEditSpeakers={canManageCalls} />;
-  else if (path === '/operator') content = <OperatorPage team={teams[0]} session={session} />;
-  else if (path === '/hr') content = <TeamReport key={groups[0]?.id} team={groups[0]} />;
+  else if (path === '/operator') {
+    content = <OperatorPage team={loaded ? teams[0] || 'Atama bekliyor' : '—'} session={session} />;
+  } else if (!loaded) content = loadError ? null : <p className="empty">Yükleniyor…</p>;
+  else if (path === '/hr') content = <>
+    <Heading title="Takımlar" description="Takımının yayınlanan çağrılarını ve ortalama puanını görüntüle." />
+    <TeamReport key={groups[0]?.id} team={groups[0]} />
+  </>;
   else if (path === '/admin/users') content = <Directory key={hash} params={searchParams} {...viewProps} />;
   else if (path === '/admin/teams') content = <TeamPage teams={teams} users={users} refresh={refresh} />;
   else content = <Overview {...viewProps} />;
@@ -440,8 +467,8 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
       </nav>
     </aside>
     <main className="workspace">
-      <Toolbar waiting={users.filter(user => !user.team).length} session={session} onSignOut={onSignOut} />
-      <div className="route-content">{loadError && <p role="alert">{loadError} <button onClick={refresh}>Tekrar dene</button></p>}{content}</div>
+      <Toolbar waiting={users.filter(waitsForTeam).length} session={session} onSignOut={onSignOut} />
+      <div className="route-content">{loadError && <p role="alert">{loadError} <button onClick={refresh}>Tekrar dene</button></p>}<ErrorBoundary key={path}>{content}</ErrorBoundary></div>
     </main>
     {admin && editor ? <UserEditor teams={teams} user={editor === 'new' ? null : editor} onClose={() => setEditor(null)} onSave={save} /> : null}
     <div className="toast" role="status" aria-live="polite">{notice}</div>
@@ -459,6 +486,9 @@ export function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [checking, setChecking] = useState(true);
   const [recovery, setRecovery] = useState(recoveryRoute);
+  // The page on which the session ended, but not on a logout.
+  const [endedOn, setEndedOn] = useState<string | null>(null);
+  const lastAccount = useRef('');
 
   useEffect(() => {
     let pending: AbortController | undefined;
@@ -468,6 +498,7 @@ export function App() {
       setSession(null);
       setChecking(false);
       setRecovery(null);
+      if (location.hash !== '#/login') setEndedOn(location.hash);
       location.replace('#/login');
     }
     function check() {
@@ -484,6 +515,7 @@ export function App() {
       }
       setRecovery(null);
       if (!authToken() || expiresAt() <= Date.now()) {
+        if (authToken()) setEndedOn(location.hash);
         signOut();
         forgetRecentCalls();
         setSession(null);
@@ -523,6 +555,7 @@ export function App() {
 
   useEffect(() => {
     if (!session) return;
+    lastAccount.current = session.id;
     function checkExpiry() {
       if (expiresAt() <= Date.now()) {
         endSession();
@@ -542,9 +575,11 @@ export function App() {
 
   if (checking) return <main className="login-shell" role="status">Oturum doğrulanıyor…</main>;
   if (recovery) return <PasswordRecovery key={recovery.token ?? 'request'} token={recovery.token} />;
-  if (!session) return <SignIn onSuccess={account => {
-    location.replace('#' + roleHome[account.role]);
+  if (!session) return <SignIn sessionEnded={endedOn !== null} onSuccess={account => {
+    // Another person must not land on the page of the last one.
+    location.replace(endedOn && account.id === lastAccount.current ? endedOn : '#' + roleHome[account.role]);
+    setEndedOn(null);
     setSession(account);
   }} />;
-  return <Workspace session={session} onSignOut={endSession} />;
+  return <Workspace session={session} onSignOut={() => { endSession(); setEndedOn(null); }} />;
 }

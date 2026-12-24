@@ -2,11 +2,13 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { DraftScorecardPage } from './DraftScorecard';
+import { enableDialogs } from './test/dialog';
 
 import fixture from './fixtures/scrum-83-draft-evaluation.json';
 
 const id = 'real-call';
 beforeEach(() => {
+  enableDialogs();
   sessionStorage.setItem('rezona-auth-token', 'token');
   vi.spyOn(globalThis, 'fetch').mockImplementation(async url =>
     String(url).endsWith('/audio') ? new Response(null, { status: 404 }) :
@@ -277,11 +279,25 @@ it('loads the scorecard again after an error', async () => {
     String(url).endsWith('/audio') ? new Response(null, { status: 404 }) :
       down ? Response.json({}, { status: 500 }) : Response.json({ ...fixture, call_id: id }));
   render(<DraftScorecardPage callId={id} backHref="#/calls" />);
-  expect(await screen.findByRole('alert')).toHaveTextContent('Taslak skor kartı alınamadı.');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sunucuda bir sorun oluştu.');
   expect(screen.queryByText('Skor kartı yükleniyor…')).toBeNull();
   expect(screen.getByRole('link', { name: 'Listeye dön' })).toHaveAttribute('href', '#/calls');
   down = false;
   await userEvent.click(screen.getByRole('button', { name: 'Tekrar dene' }));
   expect(await screen.findByRole('tab', { name: 'Puanlar' })).toBeVisible();
   expect(screen.queryByText('Skor kartı alınamadı')).toBeNull();
+});
+
+it('shows a refused publication as an error, not as a result', async () => {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async url =>
+    String(url).endsWith('/audio') ? new Response(null, { status: 404 }) :
+      String(url).includes('/evaluation/publish')
+        ? Response.json({ detail: 'Draft changed. Reload and review the latest evaluation.' }, { status: 409 })
+        : Response.json({ ...fixture, call_id: id, version: 'v1' }));
+  render(<DraftScorecardPage callId={id} backHref="#" canEdit canPublish />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Onayla ve yayınla' }));
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Yayınla' }));
+  const message = await screen.findByText('Skor kartı siz açtıktan sonra değişti. Sayfayı yenileyip tekrar inceleyin.');
+  expect(message.closest('[role=alert]')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Onayla ve yayınla' })).toBeEnabled();
 });

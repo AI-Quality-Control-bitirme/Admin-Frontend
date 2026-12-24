@@ -1,3 +1,4 @@
+import { readAnswer, type StatusTexts } from './errors';
 import type { Role } from './users';
 
 export type Session = {
@@ -55,36 +56,12 @@ export function authToken(): string | null {
   }
 }
 
-async function errorMessage(response: Response): Promise<string> {
-  try {
-    const body = await response.json() as { detail?: string | Array<{ msg?: string }> };
-    if (typeof body.detail === 'string') return body.detail;
-    if (Array.isArray(body.detail)) {
-      const messages = body.detail.map(item => item.msg).filter(Boolean);
-      if (messages.length) return messages.join(' ');
-    }
-  } catch {
-    // Fall back to the status-specific message below.
-  }
-  if (response.status === 401) return 'E-posta veya parola hatalı.';
-  if (response.status === 403) return 'Bu hesapla giriş yapılamıyor.';
-  if (response.status === 409) return 'Şirket adı veya e-posta zaten kayıtlı.';
-  return `İşlem tamamlanamadı (HTTP ${response.status}).`;
-}
-
-async function postJson<T>(path: string, body: unknown): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(`${apiBaseUrl()}${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    throw new Error('Admin Service’e ulaşılamadı. Backend’in çalıştığını kontrol edin.');
-  }
-  if (!response.ok) throw new Error(await errorMessage(response));
-  return await response.json() as T;
+async function postJson<T>(path: string, body: unknown, own?: StatusTexts): Promise<T> {
+  return readAnswer<T>(fetch(`${apiBaseUrl()}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }), own);
 }
 
 function toSession(result: Pick<LoginResponse, 'user' | 'company_name'>): Session {
@@ -141,11 +118,12 @@ export function requestReset(email: string) {
 }
 
 export function resetPassword(token: string, password: string) {
-  return postJson('/auth/reset-password', { token, new_password: password });
+  return postJson('/auth/reset-password', { token, new_password: password },
+    { 400: 'Bağlantı geçersiz veya süresi dolmuş. Yeni bağlantı isteyin.' });
 }
 
 export async function signIn(email: string, password: string): Promise<Session> {
-  const result = await postJson<LoginResponse>('/auth/login', { email, password });
+  const result = await postJson<LoginResponse>('/auth/login', { email, password }, { 401: 'E-posta veya parola hatalı.' });
   const session = toSession(result);
   sessionStorage.removeItem(sessionKey);
   sessionStorage.setItem(tokenKey, result.access_token);

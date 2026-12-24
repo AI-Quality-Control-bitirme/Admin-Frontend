@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from './api';
 import { CriteriaEditor, criteriaError, toDraft, toInput, type Criterion, type CriterionDraft } from './CriteriaEditor';
+import { ErrorBox } from './ErrorBox';
 import { Icon } from './Icon';
 
 type SharedAgent = {
@@ -30,8 +31,7 @@ export function SharedAgentsPage() {
   }, [reloadKey]);
 
   if (error) return <div className="panel">
-    <p className="message" role="alert">{error}</p>
-    <button type="button" className="secondary" onClick={() => setReloadKey(count => count + 1)}>Yeniden dene</button>
+    <ErrorBox title="Ajanlar alınamadı" message={error} onRetry={() => setReloadKey(count => count + 1)} />
   </div>;
   if (!agents) return <p className="empty">Ajanlar yükleniyor…</p>;
 

@@ -3,7 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CallUpload } from './CallUpload';
 
-vi.mock('./api', () => ({ apiFetch: async () => [{ id: 'rep-1', full_name: 'Test Operator' }] }));
+// Every test starts with the list of representatives; the upload itself goes to `fetch`.
+const reps = vi.hoisted(() => ({ load: async (): Promise<unknown> => [] }));
+vi.mock('./api', async importActual => {
+  const actual = await importActual<typeof import('./api')>();
+  return { ...actual, apiFetch: (path: string, ...rest: []) => path === '/representatives' ? reps.load() : actual.apiFetch(path, ...rest) };
+});
 
 const uploaded = {
   call_id: '6f1c2a5e-0000-4000-8000-000000000001',
@@ -28,6 +33,17 @@ function json(status: number, body: unknown) {
 describe('CallUpload', () => {
   beforeEach(() => {
     sessionStorage.setItem('rezona-auth-token', 'token-123');
+    reps.load = async () => [{ id: 'rep-1', full_name: 'Test Operator' }];
+  });
+
+  it('loads the representatives again after an error', async () => {
+    reps.load = async () => { throw new Error('Sunucuda bir sorun oluştu.'); };
+    render(<CallUpload />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sunucuda bir sorun oluştu.');
+    reps.load = async () => [{ id: 'rep-1', full_name: 'Test Operator' }];
+    await userEvent.click(screen.getByRole('button', { name: 'Tekrar dene' }));
+    expect(await screen.findByRole('option', { name: 'Test Operator' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('requires an explicit representative before upload', async () => {
@@ -151,7 +167,7 @@ describe('CallUpload', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('shows the API validation message when the server rejects the file', async () => {
+  it('explains in Turkish why the server rejects the file', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(415, { detail: 'File content is not a valid MP3 stream' }));
     const user = userEvent.setup();
     render(<CallUpload />);
@@ -163,7 +179,7 @@ describe('CallUpload', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Yalnızca MP3');
-    expect(alert).toHaveTextContent('File content is not a valid MP3 stream');
+    expect(alert).not.toHaveTextContent('File content');
     expect(screen.queryByRole('heading', { name: 'Kayıt yüklendi' })).not.toBeInTheDocument();
   });
 
@@ -177,7 +193,7 @@ describe('CallUpload', () => {
     await user.type(screen.getByLabelText('Ürün kodu'), 'IST-NYE');
     await user.click(screen.getByRole('button', { name: 'Yükle' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Admin Service’e ulaşılamadı');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sunucuya ulaşılamadı');
   });
 
   it('does not upload without a session token', async () => {
