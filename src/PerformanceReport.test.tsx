@@ -5,7 +5,7 @@ import { PerformanceReport } from './PerformanceReport';
 
 const teams = [{ id: 'a', name: 'Satış' }, { id: 'b', name: 'Destek' }];
 const users = teams.map(t => ({id:t.id, companyId:'org', name:'Ece', email:t.id+'@example.org', team:t.name,
-  teamId:t.id, role:'Operator' as const, active:true, date:''}));
+  teamId:t.id, role:'Temsilci' as const, active:true, date:''}));
 function row(id:string, rep:string | null, score:number | null, phase='complete', published=score) {
   return {call_id:id, original_filename:id+'.wav', representative_id:rep, representative_name:'Ece',
     overall_score:score, published_score:published, evaluation_phase:phase, scorecard_ready:true, uploaded_at:'2026-12-20T12:00:00Z'};

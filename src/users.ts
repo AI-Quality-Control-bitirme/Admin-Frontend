@@ -1,6 +1,6 @@
 import { apiFetch } from './api';
 
-export const assignableRoles = ['HR', 'Operator'] as const;
+export const assignableRoles = ['Kalite Analisti', 'Temsilci'] as const;
 export type AssignableRole = (typeof assignableRoles)[number];
 export type Role = AssignableRole | 'Company Admin' | 'Super Admin';
 export type Team = { id: string; name: string };
@@ -11,7 +11,8 @@ type ApiUser = {
   id: string; company_id: string; email: string; full_name: string; team_id: string | null;
   role: 'operator' | 'hr' | 'company_admin'; is_active: boolean; created_at: string;
 };
-const labels = { operator: 'Operator', hr: 'HR', company_admin: 'Company Admin' } as const;
+const labels = { operator: 'Temsilci', hr: 'Kalite Analisti', company_admin: 'Company Admin' } as const;
+const apiRoles = { 'Kalite Analisti': 'hr', Temsilci: 'operator' } as const;
 
 export const companyUsers = {
   async list(signal: AbortSignal) {
@@ -31,7 +32,7 @@ export const companyUsers = {
     return apiFetch<ApiUser>(id ? '/users/' + encodeURIComponent(id) : '/users', {
       method: id ? 'PUT' : 'POST',
       body: JSON.stringify({
-        full_name: fields.name.trim(), email: fields.email.trim(), role: fields.role.toLowerCase(),
+        full_name: fields.name.trim(), email: fields.email.trim(), role: apiRoles[fields.role],
         team_id: teamId ?? null, is_active: fields.active, password: id ? undefined : fields.password,
       }),
     });

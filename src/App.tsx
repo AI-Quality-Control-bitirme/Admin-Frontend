@@ -295,8 +295,8 @@ function OperatorPage({ team, session }: { team: string; session: Session }) {
 const roleHome: Record<Role, string> = {
   'Super Admin': '/super-admin/companies',
   'Company Admin': '/admin',
-  HR: '/hr',
-  Operator: '/operator',
+  'Kalite Analisti': '/hr',
+  Temsilci: '/operator',
 };
 
 function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => void }) {
@@ -331,7 +331,7 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
     return () => controller.abort();
   }, [admin, superAdmin, revision, hash]);
 
-  const canManageCalls = admin || session.role === 'HR';
+  const canManageCalls = admin || session.role === 'Kalite Analisti';
 
   useEffect(() => {
     function change() {
@@ -375,7 +375,7 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
     ? superAdminPages
     : admin
       ? [...pages, scorecardListPage, reportPage, callUploadPage]
-      : session.role === 'HR'
+      : session.role === 'Kalite Analisti'
         ? [{ path: home, icon: 'home', label: 'Takımlar' }, scorecardListPage, callUploadPage]
         : [{ path: home, icon: 'home', label: 'Hesabım' }];
 

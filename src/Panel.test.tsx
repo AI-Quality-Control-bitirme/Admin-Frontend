@@ -30,13 +30,13 @@ it('posts a password on creation and reloads membership from the directory', asy
     .mockResolvedValueOnce(response({ id: 'u' }))
     .mockResolvedValueOnce(response([team]))
     .mockResolvedValueOnce(response([{ id: 'u', full_name: 'Alex', team_id: team.id, role: 'operator' }]));
-  await companyUsers.save({ name: 'Alex', email: 'alex@example.com', role: 'Operator',
+  await companyUsers.save({ name: 'Alex', email: 'alex@example.com', role: 'Temsilci',
     password: 'test-password', active: true, team: team.name }, [team]);
   expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toMatchObject({
     team_id: team.id, password: 'test-password', role: 'operator',
   });
   const result = await companyUsers.list(new AbortController().signal);
-  expect(result.users).toMatchObject([{ team: team.name, role: 'Operator' }]);
+  expect(result.users).toMatchObject([{ team: team.name, role: 'Temsilci' }]);
 });
 
 it('requests only published personal scorecards and opens the selected result', async () => {

@@ -232,7 +232,7 @@ dialog,.popover{
 .upload-form + .team-grid{margin-top:20px}
 .hint a{color:#9ec0ff}
 .upload-form input[type=file]{padding:10px;cursor:pointer}
-.form-actions{display:flex;justify-content:flex-end}
+.form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 .form-actions .primary:disabled{cursor:not-allowed;opacity:.6;transform:none}
 .hint{color:var(--muted);font-size:13px;margin:0}
 .result-top{display:flex;align-items:center;gap:12px;margin-bottom:10px}
@@ -305,13 +305,18 @@ section .hint{margin-top:12px}
 @media(max-width:1080px){.call-layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:720px){.stage-steps{grid-template-columns:minmax(0,1fr)}}
 .agent-list{display:grid;gap:10px}
+.agent-used{display:flex;align-items:stretch;gap:8px}
+.agent-used .agent-row{flex:1;min-width:0}
+.agent-used .secondary{flex:none;align-self:center}
 .agent-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:transparent}
+.panel-actions{display:flex;align-items:center;gap:8px}
 .agent-row strong{display:block;font-size:16px}
 .agent-row small{display:block;margin-top:4px;color:var(--muted);font-size:13px}
 .agent-row svg{transform:rotate(-90deg)}
 .agent-pick svg{transform:none}
 dialog .agent-list{margin-top:16px}
 dialog .message{margin-top:12px}
+dialog .form-actions{margin-top:18px}
 .section-label{margin:22px 0 10px;font-size:16px}
 .rule-list{display:grid;gap:8px;margin-bottom:10px}
 .rule-row{display:flex;gap:8px}

@@ -42,6 +42,35 @@ const addressPattern = /^https?:\/\/[^/{}?#@\s]+(\/[^/{}?#\s]+)*\/\{[a-z_]+\}(\/
 
 const unchanged = ({ agent, rules, tools }: AgentSetting): AgentWrite => ({ agent, rules, tools });
 
+function AgentDelete({ agent, removing, error, onConfirm, onClose }: {
+  agent: CatalogAgent;
+  removing: boolean;
+  error: string;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => { if (element?.open) element.close(); };
+  }, []);
+  return <dialog ref={dialog} aria-labelledby="agent-delete-title" onCancel={event => { event.preventDefault(); onClose(); }}>
+    <div className="dialog-top">
+      <h2 id="agent-delete-title">{agent.title} silinsin mi?</h2>
+      <button type="button" className="icon-button" aria-label="Kapat" onClick={onClose}><Icon name="close" /></button>
+    </div>
+    <p className="hint">Bu ajan şirketten çıkarılır. Kriter, kural ve tool ayarları silinir.</p>
+    {error ? <p className="message" role="alert">{error}</p> : null}
+    <div className="form-actions">
+      <button type="button" className="secondary" onClick={onClose} disabled={removing}>Vazgeç</button>
+      <button type="button" className="primary" onClick={onConfirm} disabled={removing}>
+        {removing ? 'Siliniyor…' : 'Sil'}
+      </button>
+    </div>
+  </dialog>;
+}
+
 function AgentPicker({ agents, usedKeys, adding, error, onAdd, onClose }: {
   agents: CatalogAgent[];
   usedKeys: ReadonlySet<string>;
@@ -99,6 +128,8 @@ export function EvaluationSettings() {
   const [reloadKey, setReloadKey] = useState(0);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<CatalogAgent | null>(null);
+  const [removing, setRemoving] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -142,6 +173,7 @@ export function EvaluationSettings() {
     setNotice('');
     setError('');
     setPickerOpen(false);
+    setPendingDelete(null);
     setOpenKey(key);
   }
 
@@ -212,6 +244,21 @@ export function EvaluationSettings() {
     }
   }
 
+  async function removeAgent(key: string) {
+    setRemoving(true);
+    setNotice('');
+    setError('');
+    try {
+      await store(saved.filter(item => item.agent !== key).map(unchanged));
+      setPendingDelete(null);
+      if (openKey === key) setOpenKey(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Ajan silinemedi.');
+    } finally {
+      setRemoving(false);
+    }
+  }
+
   if (status === 'loading') return <p className="empty">Ajan kataloğu yükleniyor…</p>;
   if (status === 'error' && !openKey) return <div className="panel">
     <ErrorBox title="Ayarlar alınamadı" message={error} onRetry={() => setReloadKey(count => count + 1)} />
@@ -221,9 +268,14 @@ export function EvaluationSettings() {
   if (open) return <section className="panel reveal">
     <div className="panel-top">
       <h2>{open.title}</h2>
-      <button type="button" className="secondary" onClick={() => { setOpenKey(null); setNotice(''); setError(''); }}>
-        <Icon name="arrowLeft" />Ajanlar
-      </button>
+      <div className="panel-actions">
+        <button type="button" className="secondary" onClick={() => { setPendingDelete(open); setNotice(''); setError(''); }}>
+          Sil
+        </button>
+        <button type="button" className="secondary" onClick={() => { setOpenKey(null); setNotice(''); setError(''); }}>
+          <Icon name="arrowLeft" />Ajanlar
+        </button>
+      </div>
     </div>
     <p className="hint">Bu ayarlar yalnızca senin şirketin için geçerlidir.</p>
     {open.is_ready ? null : <p className="hint">Bu ajan henüz hazır değil ve değerlendirmede çalışmaz. Ayarların saklanır.</p>}
@@ -274,6 +326,9 @@ export function EvaluationSettings() {
     {error ? <p className="message" role="alert">{error}</p> : null}
     {notice ? <p className="hint" role="status">{notice}</p> : null}
     <button type="button" className="primary" onClick={save} disabled={saving}>{saving ? 'Kaydediliyor…' : 'Kaydet'}</button>
+    {pendingDelete ? <AgentDelete agent={pendingDelete} removing={removing} error={error}
+      onConfirm={() => { void removeAgent(pendingDelete.key); }}
+      onClose={() => { if (!removing) { setPendingDelete(null); setError(''); } }} /> : null}
   </section>;
 
   const usedKeys = new Set(saved.map(item => item.agent));
@@ -288,15 +343,24 @@ export function EvaluationSettings() {
     <p className="hint">Bir ajana tıklayınca şirketinin kriterleri, kuralları ve tool ayarları açılır.</p>
     {used.length ? <div className="agent-list">{used.map(agent => {
       const setting = saved.find(item => item.agent === agent.key);
-      return <button type="button" className="agent-row" key={agent.key} onClick={() => openAgent(agent.key)}>
-        <span>
-          <strong>{agent.title}</strong>
-          <small>{`${setting?.criteria.length ?? 0} kriter · ${setting?.rules.length ?? 0} kural · ${setting?.tools.length ?? 0} tool${agent.is_ready ? '' : ' · Henüz hazır değil'}`}</small>
-        </span>
-        <Icon name="down" />
-      </button>;
+      return <div className="agent-used" key={agent.key}>
+        <button type="button" className="agent-row" onClick={() => openAgent(agent.key)}>
+          <span>
+            <strong>{agent.title}</strong>
+            <small>{`${setting?.criteria.length ?? 0} kriter · ${setting?.rules.length ?? 0} kural · ${setting?.tools.length ?? 0} tool${agent.is_ready ? '' : ' · Henüz hazır değil'}`}</small>
+          </span>
+          <Icon name="down" />
+        </button>
+        <button type="button" className="secondary compact-button" aria-label={`${agent.title} ajanını sil`}
+          disabled={removing} onClick={() => { setError(''); setNotice(''); setPendingDelete(agent); }}>
+          Sil
+        </button>
+      </div>;
     })}</div> : <p className="empty">Henüz kullanılan ajan yok.</p>}
     {pickerOpen ? <AgentPicker agents={catalog.agents} usedKeys={usedKeys} adding={adding} error={error}
       onAdd={key => { void addAgent(key); }} onClose={() => { setPickerOpen(false); setError(''); }} /> : null}
+    {pendingDelete ? <AgentDelete agent={pendingDelete} removing={removing} error={error}
+      onConfirm={() => { void removeAgent(pendingDelete.key); }}
+      onClose={() => { if (!removing) { setPendingDelete(null); setError(''); } }} /> : null}
   </section>;
 }
