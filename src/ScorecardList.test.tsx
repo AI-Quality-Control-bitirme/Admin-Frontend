@@ -103,3 +103,24 @@ it('loads the list again after an error', async () => {
   expect(await screen.findByText('istanbul.wav')).toBeInTheDocument();
   expect(screen.queryByRole('alert')).toBeNull();
 });
+
+it('leaves an unconfirmed flagged card out of the average', async () => {
+  sessionStorage.setItem('rezona-auth-token', 'token');
+  const flagged = { ...ready, overall_score: 10, review_required: true };
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(200, [
+    { ...ready, overall_score: 60 },
+    { ...flagged, call_id: 'waiting', original_filename: 'bekleyen.wav', published_score: null },
+    { ...flagged, call_id: 'confirmed', original_filename: 'onayli.wav', published_score: 80 },
+    { ...flagged, call_id: 'untyped', original_filename: 'tursuz.wav', overall_score: null, call_type: null },
+  ]));
+  render(<ScorecardList />);
+
+  const row = async (name: string) => within((await screen.findByText(name)).closest('article')!);
+  expect((await row('bekleyen.wav')).getByText('Öncelikli inceleme')).toBeInTheDocument();
+  expect((await row('onayli.wav')).queryByText('Öncelikli inceleme')).toBeNull();
+  expect((await row('istanbul.wav')).queryByText('Öncelikli inceleme')).toBeNull();
+  expect((await row('tursuz.wav')).getByText('Tür bulunamadı')).toBeInTheDocument();
+  expect((await row('tursuz.wav')).getByRole('link', { name: 'Skor kartı' })).toBeInTheDocument();
+  const summary = within(screen.getByRole('region', { name: 'Değerlendirme özeti' }));
+  expect(summary.getByText('Ortalama puan').nextElementSibling).toHaveTextContent('70'); // 60 and the published 80
+});

@@ -65,7 +65,9 @@ export function ScorecardList() {
   const readyCount = (items ?? []).filter(item => item.scorecardReady).length;
   const pendingCount = (items ?? []).filter(item => !item.scorecardReady).length;
   const average = (() => {
-    const scores = (items ?? []).map(item => item.overallScore).filter((score): score is number => score !== null);
+    // A result the AI is not sure of counts only with the score a person published.
+    const scores = (items ?? []).map(item => item.reviewRequired ? item.publishedScore : item.overallScore)
+      .filter((score): score is number => score !== null);
     if (!scores.length) return null;
     return Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length);
   })();
@@ -133,7 +135,9 @@ export function ScorecardList() {
                     {item.publishedScore === null ? 'Taslak' : 'Yayında'}</span>
                   : <span className="stage-badge" data-stage={phaseStage(item.evaluationPhase)}>
                     {evaluationPhaseLabels[item.evaluationPhase]}</span>}
-                <span className="score-type">{callTypeLabel(item.callType)}</span>
+                {item.reviewRequired && item.publishedScore === null
+                  ? <span className="score-flag score-flag-warn">Öncelikli inceleme</span> : null}
+                <span className="score-type">{callTypeLabel(item.callType, item.scorecardReady)}</span>
               </div>
               {failure ? <p className="score-card-error">{failure}</p> : null}
             </div>

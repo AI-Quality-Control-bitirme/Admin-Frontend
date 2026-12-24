@@ -17,7 +17,7 @@ class Server {
 
   card(number: number) {
     return {
-      ...fixture, call_id: id, overall_score: this.scores[number], version: `hash-${number}`,
+      ...fixture, call_id: id, review_required: false, overall_score: this.scores[number], version: `hash-${number}`,
       version_number: number, published: this.published !== null, published_version: this.published,
       published_score: this.publishedScore, unpublished_changes: this.published !== null && this.scores[number] !== this.publishedScore,
       transcript: { ...fixture.transcript, segments: fixture.transcript.segments.map((segment, index) =>

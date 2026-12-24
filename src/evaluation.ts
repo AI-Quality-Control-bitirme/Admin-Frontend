@@ -63,6 +63,15 @@ export type EvaluationVersion = {
   published: boolean;
 };
 
+/** Why a person must check the card before it is published. The codes come from AIP. */
+export type ReviewReason = {
+  code: string;
+  agent?: string;
+  criterion_id?: string;
+  criterion_name?: string;
+  tools?: string[];
+};
+
 export type DraftScorecard = {
   version?: string;
   published?: boolean;
@@ -75,9 +84,16 @@ export type DraftScorecard = {
   unpublished_changes?: boolean;
   call_id: string;
   ivr_segment_ids?: string[];
+  /** The type the call was scored with. Null: the AI found none, or the call holds only announcements. */
   call_type: string | null;
+  /** What the AI found. It differs from `call_type` when a person selected the type. */
+  detected_call_type?: string | null;
   overall_score: number | null;
+  /** The share of the criterion weights that has a score, in percent. */
+  coverage: number | null;
   review_required: boolean;
+  /** Null on drafts from before the reasons were stored. */
+  review_reasons: ReviewReason[] | null;
   /** Agents that gave no answer. The score was computed without them. */
   failed_agents: string[];
   /** Empty on drafts from before SCRUM-98. */
@@ -116,9 +132,12 @@ type ApiPayload = {
   published_score?: number | null;
   unpublished_changes?: boolean;
   call_id: string;
-  call_type?: string;
+  call_type?: string | null;
+  detected_call_type?: string | null;
   overall_score?: number | null;
+  coverage?: number | null;
   review_required?: boolean;
+  review_reasons?: ReviewReason[];
   failed_agents?: string[];
   customer_errors?: CustomerError[];
   tool_calls?: ToolCallLog[];
@@ -138,8 +157,10 @@ function toTranscript(body: ApiTranscript): CallTranscript {
 }
 
 function fromApi(raw: ApiPayload, callId: string): DraftScorecard {
+  // No agent at all is a result too: the call has no type, or only announcements.
   if (raw?.call_id !== callId || !Array.isArray(raw.agents) ||
-      !raw.agents.some(agent => agent?.criteria?.length) || !Array.isArray(raw.transcript?.segments)) {
+      (raw.agents.length > 0 && !raw.agents.some(agent => agent?.criteria?.length)) ||
+      !Array.isArray(raw.transcript?.segments)) {
     throw new Error('Bu çağrı için kullanılabilir skor kartı yok.');
   }
   return {
@@ -151,8 +172,11 @@ function fromApi(raw: ApiPayload, callId: string): DraftScorecard {
     unpublished_changes: raw.unpublished_changes,
     call_id: raw.call_id,
     call_type: raw.call_type ?? null,
+    detected_call_type: raw.detected_call_type,
     overall_score: raw.overall_score ?? null,
+    coverage: raw.coverage ?? coverageOf(raw.agents.flatMap(agent => agent.criteria ?? [])),
     review_required: Boolean(raw.review_required),
+    review_reasons: raw.review_reasons ?? null,
     failed_agents: raw.failed_agents ?? [],
     customer_errors: raw.customer_errors ?? [],
     ivr_segment_ids: raw.ivr_segment_ids ?? [],
@@ -220,9 +244,35 @@ export const callTypeLabels: Record<string, string> = {
   sales: 'Satış',
 };
 
-export function callTypeLabel(value: string | null | undefined): string {
-  if (!value) return 'Tür bekleniyor';
+/** The types a person can select. */
+export const callTypes = ['enquiry', 'booking', 'date_change', 'cancellation', 'complaint'];
+
+/** `evaluated`: the evaluation is complete, so a missing type will not come by itself. */
+export function callTypeLabel(value: string | null | undefined, evaluated = false): string {
+  if (!value) return evaluated ? 'Tür bulunamadı' : 'Tür bekleniyor';
   return callTypeLabels[value] ?? value;
+}
+
+const toolTitles: Record<string, string> = {
+  get_product: 'ürün',
+  get_availability: 'müsaitlik',
+  get_hotel: 'otel',
+  get_procedure: 'prosedür',
+};
+
+export function reviewReasonText(reason?: ReviewReason): string {
+  const agent = agentTitles[reason?.agent ?? ''] ?? reason?.agent;
+  const criterion = criterionTitle({ criterion_id: reason?.criterion_id ?? '', criterion_name: reason?.criterion_name });
+  switch (reason?.code) {
+    case 'call_type_not_identified': return 'Çağrı türü bulunamadı';
+    case 'only_announcements': return 'Yalnızca otomatik anons var';
+    case 'agent_without_result': return `AI bu bölüm için sonuç veremedi: ${agent}`;
+    case 'invalid_result': return `AI geçersiz sonuç verdi, puan boş: ${criterion}`;
+    case 'mandatory_not_assessed': return `Zorunlu kriter değerlendirilemedi: ${criterion}`;
+    case 'company_data_missing':
+      return `Otel verisi alınamadı: ${(reason.tools ?? []).map(tool => toolTitles[tool] ?? tool).join(', ')}`;
+    default: return 'AI bu sonuçtan emin değil';
+  }
 }
 
 export function scoreTone(score: number | null): 'high' | 'mid' | 'low' | 'empty' {
@@ -248,6 +298,12 @@ export function weightedScore(rows: { score: number | null; weight?: number }[])
     weights += weight;
   }
   return weights ? Math.round((100 * points) / (weights * 5)) : null;
+}
+
+/** SoW UC08: the share of the criterion weights that has a score, in percent. */
+export function coverageOf(rows: { score: number | null; weight?: number }[]): number | null {
+  const sum = (items: { weight?: number }[]) => items.reduce((total, { weight = 1 }) => total + weight, 0);
+  return rows.length ? (100 * sum(rows.filter(row => row.score !== null))) / sum(rows) : null;
 }
 
 /** A cause the person can fix, or null. Service errors stay in the logs and the super admin screen. */

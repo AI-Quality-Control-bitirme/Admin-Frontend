@@ -55,6 +55,12 @@ HR ve şirket yöneticileri, değerlendirmesi tamamlanan çağrının kartını
 `#/calls/<çağrı-id>/scorecard` adresinde açabilir. Panel yalnızca
 `GET /calls/{id}/evaluation/draft` yanıtındaki ilgili çağrıya ait kartı gösterir.
 Başarısız veya henüz sonucu bulunmayan çağrılarda durum ekranı kullanılabilir.
+
+AI'ın emin olmadığı kartta **İnceleme nedenleri** listelenir, **Kapsam** puanlanan kriterlerin ağırlık
+payını gösterir. Böyle bir kart **İnceledim, yayınla** ile onaylanana kadar ortalamaya girmez. Çağrı türü
+bulunamadıysa puan verilmez; beş türden biri seçilip **Bu türle değerlendir** ile yeniden değerlendirilir
+(SCRUM-117).
+
 Değerlendirme tamamlanınca durum ekranında **Skor kartına git** düğmesi çıkar ve
 otomatik anonslar orada da "Telesekreter · Puan dışı" olarak görünür.
 

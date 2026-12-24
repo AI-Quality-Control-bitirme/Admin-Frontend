@@ -533,6 +533,10 @@ option,optgroup {background:#111b30;color:#f2f6ff}
 .tool-log summary{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .tool-audit{margin-top:16px}
 .tool-audit h3,.score-desk-panel h3{margin:0 0 8px;font-size:15px}
+.review-reasons{margin:8px 0 0;padding-left:20px;display:grid;gap:4px;color:#ffe6b0}
+dialog .review-reasons{margin-bottom:12px}
+.call-type-choice{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin-top:14px}
+.call-type-choice label{display:grid;gap:4px;font-size:13px;min-width:200px}
 .score-desk .score-notice{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0}
 .version-bar{display:flex;flex-wrap:wrap;gap:8px}
 .version-chip{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 12px;border-radius:10px;border:1px solid rgba(229,238,255,.14);background:#121a2b;color:inherit;font:inherit;font-size:14px;font-variant-numeric:tabular-nums;cursor:pointer}

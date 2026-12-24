@@ -264,7 +264,8 @@ describe('CallStatusPage', () => {
     await screen.findByText(transcript.transcript_text);
     await waitFor(() => expect(request.mock.calls[2]?.[0]).toBe('http://admin.test/calls/' + callId + '/evaluation/draft'));
     expect(screen.queryByText('Demo skor kartı')).toBeNull();
-    if (kind === 'ready') {
+    // A card without agents opens too: it says why there is no score.
+    if (kind === 'ready' || kind === 'empty') {
       expect(await screen.findByRole('link', { name: 'Skor kartına git' }))
         .toHaveAttribute('href', '#/calls/' + callId + '/scorecard');
       expect(screen.queryByText('AI taslak skor kartı')).toBeNull();
