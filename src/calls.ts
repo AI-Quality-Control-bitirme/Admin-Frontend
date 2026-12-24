@@ -119,9 +119,11 @@ export const stageLabels: Record<CallStage, string> = {
   transcribing: 'Transkript işleniyor',
   transcribed: 'Transkript hazır',
   evaluating: 'Değerlendiriliyor',
-  evaluation_complete: 'Değerlendirme tamamlandı',
+  evaluation_complete: 'İncelemeye hazır',
   failed: 'Başarısız',
 };
+
+export const leavePageMessage = 'Birkaç dakika sürebilir. Bu sayfadan ayrılabilirsiniz, işlem arkada sürer.';
 
 export const llmWaitMessage = 'Gemini istek sınırı doldu, bekleniyor…';
 

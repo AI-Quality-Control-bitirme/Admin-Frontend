@@ -320,6 +320,7 @@ dialog .message{margin-top:12px}
 .stack-form{max-width:560px}
 .hint{color:var(--muted);font-size:14px;line-height:1.45}
 button:disabled{opacity:.6;cursor:not-allowed;transform:none}
+textarea:disabled{opacity:.6;cursor:not-allowed}
 @media(max-width:720px){.stack-form,.choice-tools{max-width:none}}
 
 .score-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0 0 20px}
@@ -417,7 +418,8 @@ button:disabled{opacity:.6;cursor:not-allowed;transform:none}
 option,optgroup {background:#111b30;color:#f2f6ff}
 .call-top {flex-wrap:wrap}
 .call-top h2 {min-width:0;overflow-wrap:anywhere}
-.scorecard-link,.llm-wait {margin-top:18px}
+.scorecard-link,.llm-wait,.rerun-button {margin-top:18px}
+.heading h1 {overflow-wrap:anywhere}
 .scorecard-link {text-decoration:none}
 
 /* Scorecard review desk */

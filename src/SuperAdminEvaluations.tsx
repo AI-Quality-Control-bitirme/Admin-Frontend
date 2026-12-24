@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch } from './api';
 import { evaluationPhaseLabels, type EvaluationPhase } from './calls';
 import { agentTitles, callTypeLabel } from './evaluation';
+import { ErrorBox } from './ErrorBox';
 import { Icon } from './Icon';
 
 const dates = new Intl.DateTimeFormat('tr-TR', {
@@ -86,21 +87,6 @@ function phaseLabel(phase: string): string {
 
 function Loading({ label }: { label: string }) {
   return <div className="state-box" role="status" aria-busy="true"><p className="muted">{label}</p></div>;
-}
-
-function ErrorBox({ title, message, onRetry, backHref }: {
-  title: string; message: string; onRetry: () => void; backHref?: string;
-}) {
-  return (
-    <div className="state-box state-error" role="alert">
-      <h3>{title}</h3>
-      <p>{message}</p>
-      <div className="state-actions">
-        <button type="button" className="primary" onClick={onRetry}><Icon name="refresh" />Tekrar dene</button>
-        {backHref ? <a className="secondary" href={backHref}><Icon name="arrowLeft" />Listeye dön</a> : null}
-      </div>
-    </div>
-  );
 }
 
 export function SuperAdminEvaluationList() {

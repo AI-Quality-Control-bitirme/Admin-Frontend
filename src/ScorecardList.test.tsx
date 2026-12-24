@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScorecardList } from './ScorecardList';
@@ -68,4 +68,38 @@ it('keeps failed calls on the status route even with an outdated ready flag', as
   render(<ScorecardList />);
   expect(await screen.findByRole('link', { name: 'Durum' })).toHaveAttribute('href', '#/calls/' + ready.call_id);
   expect(screen.queryByRole('link', { name: 'Skor kartı' })).toBeNull();
+});
+
+it('shows which completed cards are published and which are still drafts', async () => {
+  sessionStorage.setItem('rezona-auth-token', 'token');
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(200, [
+    { ...ready, published_score: 56 },
+    { ...ready, call_id: 'draft', original_filename: 'taslak.wav', published_score: null },
+    pending,
+  ]));
+  render(<ScorecardList />);
+  const row = async (name: string) => within((await screen.findByText(name)).closest('article')!);
+  expect((await row('istanbul.wav')).getByText('Yayında')).toBeInTheDocument();
+  expect((await row('taslak.wav')).getByText('Taslak')).toBeInTheDocument();
+  expect((await row('kaz.wav')).getByText('Değerlendiriliyor')).toBeInTheDocument();
+  expect((await row('kaz.wav')).queryByText('Taslak')).toBeNull();
+});
+
+it('shows no raw service error on a failed call', async () => {
+  sessionStorage.setItem('rezona-auth-token', 'token');
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(200, [
+    { ...ready, evaluation_phase: 'failed', error_message: 'Connection reset by peer' }]));
+  render(<ScorecardList />);
+  expect(await screen.findByText('Değerlendirme tamamlanamadı.')).toBeInTheDocument();
+  expect(screen.queryByText(/Connection reset/)).toBeNull();
+});
+
+it('loads the list again after an error', async () => {
+  sessionStorage.setItem('rezona-auth-token', 'token');
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(json(500, {})).mockResolvedValue(json(200, [ready]));
+  render(<ScorecardList />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Liste alınamadı');
+  await userEvent.click(screen.getByRole('button', { name: 'Tekrar dene' }));
+  expect(await screen.findByText('istanbul.wav')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).toBeNull();
 });

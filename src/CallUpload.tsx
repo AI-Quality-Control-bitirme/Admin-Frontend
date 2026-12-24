@@ -2,6 +2,7 @@ import { apiFetch } from './api';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Icon } from './Icon';
 import {
+  leavePageMessage,
   maxUploadMb,
   recentCalls,
   rememberCall,
@@ -149,7 +150,7 @@ export function CallUpload() {
       {uploaded ? <section className="panel reveal upload-result" aria-labelledby="result-title" role="status">
         <div className="result-top"><span className="state-icon"><Icon name="check" /></span>
           <h2 id="result-title">Kayıt yüklendi</h2></div>
-        <p className="muted">{uploaded.fileName} transkript işlemi için sıraya alındı.</p>
+        <p className="muted">{uploaded.fileName} transkript işlemi için sıraya alındı. {leavePageMessage}</p>
         <dl className="id-list">
           <div><dt>Temsilci</dt><dd>{uploaded.representativeName}</dd></div>
           <div><dt>Ürün kodu</dt><dd><code>{uploaded.productId}</code></dd></div>

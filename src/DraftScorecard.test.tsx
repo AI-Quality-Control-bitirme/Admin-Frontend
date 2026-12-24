@@ -260,3 +260,28 @@ it('waits for a long rerun, says why, and stops asking after the page is left', 
     vi.useRealTimers();
   }
 });
+
+it.each([true, false])('asks for a priority review only when it is needed: %s', async needed => {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async url =>
+    String(url).endsWith('/audio') ? new Response(null, { status: 404 }) :
+      Response.json({ ...fixture, call_id: id, review_required: needed }));
+  render(<DraftScorecardPage callId={id} backHref="#" />);
+  await screen.findByRole('tab', { name: 'Puanlar' });
+  expect(Boolean(screen.queryByText('Öncelikli inceleme'))).toBe(needed);
+  expect(screen.queryByText(/İnceleme gerek/)).toBeNull();
+});
+
+it('loads the scorecard again after an error', async () => {
+  let down = true;
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async url =>
+    String(url).endsWith('/audio') ? new Response(null, { status: 404 }) :
+      down ? Response.json({}, { status: 500 }) : Response.json({ ...fixture, call_id: id }));
+  render(<DraftScorecardPage callId={id} backHref="#/calls" />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Taslak skor kartı alınamadı.');
+  expect(screen.queryByText('Skor kartı yükleniyor…')).toBeNull();
+  expect(screen.getByRole('link', { name: 'Listeye dön' })).toHaveAttribute('href', '#/calls');
+  down = false;
+  await userEvent.click(screen.getByRole('button', { name: 'Tekrar dene' }));
+  expect(await screen.findByRole('tab', { name: 'Puanlar' })).toBeVisible();
+  expect(screen.queryByText('Skor kartı alınamadı')).toBeNull();
+});

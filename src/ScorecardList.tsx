@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ErrorBox } from './ErrorBox';
 import { Icon } from './Icon';
 import {
   evaluationPhaseLabels,
@@ -21,7 +22,6 @@ function matches(item: CallListItem, filter: Filter): boolean {
 }
 
 function phaseStage(phase: EvaluationPhase): string {
-  if (phase === 'complete') return 'evaluation_complete';
   if (phase === 'failed') return 'failed';
   if (phase === 'evaluating') return 'evaluating';
   return 'transcribing';
@@ -39,6 +39,7 @@ export function ScorecardList() {
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -52,7 +53,7 @@ export function ScorecardList() {
         }
       });
     return () => controller.abort();
-  }, []);
+  }, [reloadKey]);
 
   const visible = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase('tr-TR');
@@ -102,11 +103,7 @@ export function ScorecardList() {
           ))}
         </div>
       </div>
-      {error ? <div className="state-box state-error" role="alert">
-        <span className="state-icon"><Icon name="alert" /></span>
-        <h3>Liste alınamadı</h3>
-        <p>{error}</p>
-      </div> : !items ? <div aria-busy="true">
+      {error ? <ErrorBox title="Liste alınamadı" message={error} onRetry={() => setReloadKey(value => value + 1)} /> : !items ? <div aria-busy="true">
         <div className="skeleton-list"><div className="skeleton-row" /><div className="skeleton-row" /></div>
         <p className="muted">Skor kartları yükleniyor…</p>
       </div> : !visible.length ? <p className="empty">
@@ -118,7 +115,7 @@ export function ScorecardList() {
             ? `#/calls/${encodeURIComponent(item.callId)}/scorecard`
             : `#/calls/${encodeURIComponent(item.callId)}`;
           const tone = scoreTone(item.overallScore);
-          const failure = item.evaluationPhase === 'failed' ? readableEvaluationError(item.errorMessage) : null;
+          const failure = item.evaluationPhase === 'failed' ? readableEvaluationError(item.errorMessage) ?? 'Değerlendirme tamamlanamadı.' : null;
           return <article className={`score-card score-card-${tone}`} key={item.callId}>
             <div className={`score-orb score-orb-${tone}`}>
               <strong>{displayScore(item.overallScore)}</strong>
@@ -131,9 +128,11 @@ export function ScorecardList() {
               </div>
               <p>Temsilci · {item.representativeName ?? '—'} · {dates.format(new Date(item.uploadedAt))}</p>
               <div className="score-card-meta">
-                <span className="stage-badge" data-stage={phaseStage(item.evaluationPhase)}>
-                  {evaluationPhaseLabels[item.evaluationPhase]}
-                </span>
+                {item.evaluationPhase === 'complete'
+                  ? <span className={`score-flag score-flag-${item.publishedScore === null ? 'warn' : 'ok'}`}>
+                    {item.publishedScore === null ? 'Taslak' : 'Yayında'}</span>
+                  : <span className="stage-badge" data-stage={phaseStage(item.evaluationPhase)}>
+                    {evaluationPhaseLabels[item.evaluationPhase]}</span>}
                 <span className="score-type">{callTypeLabel(item.callType)}</span>
               </div>
               {failure ? <p className="score-card-error">{failure}</p> : null}
