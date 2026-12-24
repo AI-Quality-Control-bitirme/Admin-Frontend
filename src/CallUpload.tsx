@@ -14,7 +14,6 @@ import {
 } from './calls';
 
 const dates = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-
 /** Today in the time zone of the user, as a date input wants it. */
 function today(): string {
   const now = new Date();
@@ -22,7 +21,7 @@ function today(): string {
 }
 
 function emptyMetadata(): CallMetadata {
-  return { representativeId: '', productId: '', callDate: today(), externalCallId: '', callerNumber: '', calleeNumber: '' };
+  return { representativeId: '', productId: '', callDate: today() };
 }
 
 export function statusUrl(callId: string): string {
@@ -43,7 +42,7 @@ export function CallUpload() {
   }, []);
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState('');
-  const [metadata, setMetadata] = useState(emptyMetadata);
+  const [metadata, setMetadata] = useState(emptyMetadata());
   const [submitError, setSubmitError] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploaded, setUploaded] = useState<CallStatus | null>(null);
@@ -70,7 +69,7 @@ export function CallUpload() {
     }
     const productId = metadata.productId.trim().toUpperCase();
     if (!productIdPattern.test(productId)) {
-      setSubmitError('Ürün kodunu yazın. Örnek: IST-NYE veya KAZ-SUP.');
+      setSubmitError('Ürün kodunu yazın. Örnek: 1001 veya 1002.');
       return;
     }
     setUploading(true);
@@ -114,7 +113,7 @@ export function CallUpload() {
             <input
               required
               maxLength={32}
-              placeholder="IST-NYE"
+              placeholder="1001"
               autoCapitalize="characters"
               spellCheck={false}
               disabled={uploading}
@@ -139,11 +138,6 @@ export function CallUpload() {
             <input type="date" max={today()} disabled={uploading} aria-describedby="call-date-hint" {...field('callDate')} />
           </label>
           <p id="call-date-hint" className="hint">Kaydın yapıldığı gün. Bilmiyorsanız boş bırakın.</p>
-          <div className="metadata-grid">
-            <label>Harici çağrı no <input maxLength={255} placeholder="pbx-42" {...field('externalCallId')} /></label>
-            <label>Arayan numara <input maxLength={64} inputMode="tel" placeholder="+90 555 123 45 67" {...field('callerNumber')} /></label>
-            <label>Aranan numara <input maxLength={64} inputMode="tel" placeholder="+90 232 123 45 67" {...field('calleeNumber')} /></label>
-          </div>
           {submitError ? <p className="message" role="alert">{submitError}</p> : null}
           <div className="form-actions">
             <button type="submit" className="primary" disabled={uploading || Boolean(fileError)}>

@@ -3,6 +3,7 @@ import { Brand, Icon, type IconName } from './Icon';
 import { UserEditor } from './UserEditor';
 import { SignIn } from './SignIn';
 import { SuperAdminCompanyDetail, SuperAdminCompanyList } from './SuperAdminCompanies';
+import { SuperAdminEvaluationDetail, SuperAdminEvaluationList } from './SuperAdminEvaluations';
 import { apiFetch } from './api';
 import { PerformanceReport } from './PerformanceReport';
 import { MyCards, TeamReport } from './Reports';
@@ -27,6 +28,7 @@ const pages = [
 const superAdminPages = [
   { path: '/super-admin/companies', icon: 'building', label: 'Şirketler' },
   { path: '/super-admin/agents', icon: 'list', label: 'Ajanlar' },
+  { path: '/super-admin/evaluations', icon: 'clipboardCheck', label: 'AIP işlemleri' },
 ] as const;
 
 const callUploadPage = { path: '/calls/new', icon: 'upload', label: 'Çağrı yükle' } as const;
@@ -337,7 +339,10 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
   const isSuperAdminRoute =
     path === '/super-admin' ||
     path === '/super-admin/companies' ||
-    path.startsWith('/super-admin/companies/');
+    path.startsWith('/super-admin/companies/') ||
+    path === '/super-admin/agents' ||
+    path === '/super-admin/evaluations' ||
+    path.startsWith('/super-admin/evaluations/');
 
   useEffect(() => {
     if (isSuperAdminRoute && !superAdmin) {
@@ -362,6 +367,10 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
     superAdmin && path.startsWith('/super-admin/companies/')
       ? decodeURIComponent(path.slice('/super-admin/companies/'.length))
       : null;
+  const superAdminEvaluationId =
+    superAdmin && path.startsWith('/super-admin/evaluations/')
+      ? decodeURIComponent(path.slice('/super-admin/evaluations/'.length))
+      : null;
 
   const callScorecardMatch = canManageCalls && path.startsWith('/calls/') && path.endsWith('/scorecard');
   const callScorecardId = callScorecardMatch
@@ -374,7 +383,7 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
 
   const allowed =
     allowedPages.some(page => page.path === path) ||
-    Boolean(superAdmin && (path === '/super-admin' || superAdminCompanyId)) ||
+    Boolean(superAdmin && (path === '/super-admin' || superAdminCompanyId || superAdminEvaluationId)) ||
     Boolean(callId) ||
     Boolean(callScorecardId) ||
     (canManageCalls && path === scorecardListPage.path);
@@ -392,7 +401,10 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
   if (isSuperAdminRoute && !superAdmin) content = <AccessDenied home={home} />;
   else if (!allowed) content = <AccessDenied home={home} />;
   else if (path === '/super-admin/agents') content = <SharedAgentsPage />;
-  else if (path === '/admin/evaluation') content = <EvaluationSettings />;
+  else if (path === '/super-admin/evaluations') content = <SuperAdminEvaluationList />;
+  else if (superAdmin && superAdminEvaluationId) {
+    content = <SuperAdminEvaluationDetail callId={superAdminEvaluationId} />;
+  } else if (path === '/admin/evaluation') content = <EvaluationSettings />;
   else if (superAdmin && superAdminCompanyId) {
     content = <SuperAdminCompanyDetail companyId={superAdminCompanyId} />;
   } else if (superAdmin) content = <SuperAdminCompanyList />;
@@ -414,7 +426,8 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
         {allowedPages.map(page => {
           const isCurrent =
             path === page.path ||
-            (page.path === '/super-admin/companies' && isSuperAdminRoute) ||
+            (page.path === '/super-admin/companies' && (path === '/super-admin/companies' || Boolean(superAdminCompanyId))) ||
+            (page.path === '/super-admin/evaluations' && (path === '/super-admin/evaluations' || Boolean(superAdminEvaluationId))) ||
             (page.path === scorecardListPage.path && Boolean(callScorecardId)) ||
             (page.path === callUploadPage.path && Boolean(callId));
           return (

@@ -21,7 +21,7 @@ Vite’ın terminalde yazdığı yerel adresi açın. Üretim çıktısı için 
 
 | Rol | Varsayılan ekran | Erişim |
 | --- | --- | --- |
-| Super Admin | `#/super-admin/companies` | Kayıtlı şirket listesi, arama, şirket detayları ve şirket yöneticisi bilgileri; ortak ajan prompt’ları ve rubric |
+| Super Admin | `#/super-admin/companies` | Kayıtlı şirket listesi, arama, şirket detayları ve şirket yöneticisi bilgileri; ortak ajan prompt’ları ve rubric; tüm şirketlerin AIP işlemleri |
 | Company Admin | `#/admin` | Şirket özeti, kullanıcılar, takımlar, HR ve Operator hesap yönetimi, şirketin değerlendirme ayarları, çağrı yükleme |
 | HR | `#/hr` | Atandığı takımın yayınlanmış çağrıları ve ortalama puanı, çağrı yükleme |
 | Operator | `#/operator` | Kendi profili, takımı ve yayınlanmış skor kartları |
@@ -30,7 +30,7 @@ Oturum açan kullanıcı doğrudan rolüne ait panele yönlendirilir. `src/auth.
 
 ## Çağrı yükleme ve işlem durumu (SCRUM-81)
 
-Company Admin ve HR kullanıcıları menüdeki **Çağrı yükle** (`#/calls/new`) ekranından şirketlerindeki aktif bir temsilciyi seçip MP3 veya WAV kaydı yükler. Tarayıcı dosya uzantısını, medya türünü ve `VITE_MAX_UPLOAD_MB` boyut sınırını kontrol eder. Geçersiz dosyada istek gönderilmez ve hata alanın altında gösterilir. Harici çağrı numarası, arayan ve aranan numara isteğe bağlıdır. **Çağrı tarihi** kaydın yapıldığı gündür; bugün seçili gelir, bilinmiyorsa boş bırakılır. AI, müşterinin eksik söylediği tarihleri bu güne göre yorumlar.
+Company Admin ve HR kullanıcıları menüdeki **Çağrı yükle** (`#/calls/new`) ekranından şirketlerindeki aktif bir temsilciyi seçip MP3 veya WAV kaydı yükler. Tarayıcı dosya uzantısını, medya türünü ve `VITE_MAX_UPLOAD_MB` boyut sınırını kontrol eder. Geçersiz dosyada istek gönderilmez ve hata alanın altında gösterilir. **Çağrı tarihi** kaydın yapıldığı gündür; bugün seçili gelir, bilinmiyorsa boş bırakılır. AI, müşterinin eksik söylediği tarihleri bu güne göre yorumlar.
 
 Yükleme `POST /calls` ile Admin Backend'e gider. Backend çağrıyı STT Service'e iletir ve bir `correlation_id` üretir. Başarılı yüklemede çağrı ID'si ve correlation ID ekranda gösterilir; aynı oturumdaki yüklemeler sayfanın altında listelenir.
 
@@ -71,6 +71,7 @@ Puan ve transkript düzeltmeleri güncel versiyona kaydedilir.
 | Ekran | Kim | Ne düzenlenir |
 | --- | --- | --- |
 | **Ajanlar** (`#/super-admin/agents`) | Super Admin | Ajanın ortak prompt’u, kriterleri, ağırlıkları ve şirketlerin kullanımına açık olup olmadığı |
+| **AIP işlemleri** (`#/super-admin/evaluations`) | Super Admin | Tüm şirketlerin yüklemeleri; bir kayda tıklanınca agent prompt’ları, tool çağrıları ve yanıtlar |
 | **Değerlendirme** (`#/admin/evaluation`) | Company Admin | Kendi şirketinin kriterleri, ağırlıkları, çağrı türleri, ek kuralları ve toolları |
 
 Şirket ortak ajanı devralır ve yalnızca farkları saklanır. Farklı kriterlerde **Şirkete özel** etiketi görünür; **Ortak değere dön** farkı siler. Company Admin prompt’u görmez. İki ekran da `src/CriteriaEditor.tsx` bileşenini kullanır. Skor kartında elle düzeltilen puanlar kriter ağırlıklarıyla toplanır.

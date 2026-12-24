@@ -232,7 +232,6 @@ dialog,.popover{
 .upload-form + .team-grid{margin-top:20px}
 .hint a{color:#9ec0ff}
 .upload-form input[type=file]{padding:10px;cursor:pointer}
-.metadata-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .form-actions{display:flex;justify-content:flex-end}
 .form-actions .primary:disabled{cursor:not-allowed;opacity:.6;transform:none}
 .hint{color:var(--muted);font-size:13px;margin:0}
@@ -300,7 +299,7 @@ section .hint{margin-top:12px}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes pulse{50%{opacity:.35}}
 @media(max-width:1080px){.call-layout{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:720px){.metadata-grid,.stage-steps{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:720px){.stage-steps{grid-template-columns:minmax(0,1fr)}}
 .agent-list{display:grid;gap:10px}
 .agent-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:transparent}
 .agent-row strong{display:block;font-size:16px}
@@ -546,3 +545,14 @@ option,optgroup {background:#111b30;color:#f2f6ff}
   .score-info-grid{grid-template-columns:minmax(0,1fr)}
   .score-desk-panel{padding:12px}
 }
+.ops-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0}
+.ops-facts div{padding:10px 12px;border-radius:10px;border:1px solid rgba(229,238,255,.1);background:#0e1626}
+.ops-facts dt{margin:0 0 4px;color:var(--muted);font-size:12px}
+.ops-facts dd{margin:0;font-weight:700;overflow-wrap:anywhere}
+.ops-trace{display:grid;gap:16px;margin-top:16px}
+.ops-trace h3{margin:0 0 8px;font-size:15px}
+.ops-pre,.ops-turns pre,.tool-log pre{margin:0;padding:12px;border-radius:10px;border:1px solid rgba(229,238,255,.1);background:#0e1626;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.45;max-height:360px;overflow:auto}
+.ops-turns{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.ops-turns li{display:grid;gap:6px;padding:10px 12px;border-radius:10px;border:1px solid rgba(229,238,255,.1)}
+@media(max-width:900px){.ops-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.ops-facts{grid-template-columns:minmax(0,1fr)}}
