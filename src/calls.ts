@@ -35,6 +35,8 @@ export type CallListItem = {
   /** What the representative sees, or null while the card is not published. */
   publishedScore: number | null;
   callType: string | null;
+  /** The AI is not sure of the result: the score counts only once the card is published. */
+  reviewRequired: boolean;
   scorecardReady: boolean;
   errorMessage: string | null;
 };
@@ -99,6 +101,7 @@ type ApiCallListItem = {
   overall_score: number | null;
   published_score?: number | null;
   call_type: string | null;
+  review_required?: boolean;
   scorecard_ready: boolean;
   error_message: string | null;
 };
@@ -209,6 +212,7 @@ function toListItem(body: ApiCallListItem): CallListItem {
     overallScore: body.overall_score,
     publishedScore: body.published_score ?? null,
     callType: body.call_type,
+    reviewRequired: Boolean(body.review_required),
     scorecardReady: body.evaluation_phase === 'complete' && body.scorecard_ready,
     errorMessage: body.error_message,
   };
@@ -251,8 +255,11 @@ export async function saveTranscriptEdits(
   }, { 409: 'Kaydedilmedi: bu skor kartı siz açtıktan sonra değişti. Sayfayı yenileyin.' }));
 }
 
-export async function rerunEvaluation(callId: string): Promise<CallStatus> {
-  return toStatus(await apiFetch<ApiCallStatus>(`/calls/${encodeURIComponent(callId)}/evaluation/rerun`, { method: 'POST' }));
+/** `callType`: the type a person selected because the AI found none. */
+export async function rerunEvaluation(callId: string, callType?: string): Promise<CallStatus> {
+  return toStatus(await apiFetch<ApiCallStatus>(`/calls/${encodeURIComponent(callId)}/evaluation/rerun`, {
+    method: 'POST', ...(callType ? { body: JSON.stringify({ call_type: callType }) } : {}),
+  }));
 }
 
 export async function saveSpeakerCorrections(

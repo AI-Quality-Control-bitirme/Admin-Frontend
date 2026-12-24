@@ -1,6 +1,7 @@
 import { apiFetch } from './api';
 import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
 import { Recording, type Playback } from './Recording';
+import { MissingCallType, ReviewReasonList } from './Review';
 import { Dialog } from './Dialog';
 import { EvaluationVersions, OldVersionBar } from './EvaluationVersions';
 import { ErrorBox } from './ErrorBox';
@@ -19,6 +20,7 @@ import {
 import {
   agentTitles,
   callTypeLabel,
+  coverageOf,
   criterionTitle,
   criterionTone,
   displayScore,
@@ -181,7 +183,8 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
     setBusy('publish');
     setError('');
     try {
-      await apiFetch('/calls/' + encodeURIComponent(callId) + '/evaluation/publish?version=' + encodeURIComponent(draft.version), { method: 'POST' });
+      await apiFetch('/calls/' + encodeURIComponent(callId) + '/evaluation/publish?version=' + encodeURIComponent(draft.version)
+        + (draft.review_required ? '&confirm_review=true' : ''), { method: 'POST' });
       show({
         ...draft, published: true, unpublished_changes: false,
         published_version: draft.version_number, published_score: draft.overall_score,
@@ -325,6 +328,8 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
       })),
       draft.version_number,
     );
+    // A card without agents has no score to save.
+    if (!draft.agents.length) return loadDraftScorecard(callId);
     return saveDraftScorecard(callId, { ...draft, overall_score: overallFrom(draft) });
   }
 
@@ -351,7 +356,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
     return () => { left.current = true; };
   }, []);
 
-  async function rerun() {
+  async function rerun(callType?: string) {
     if (!editable || !callId || !draft || busy) return;
     const before = versions.find(version => version.current);
     let scoreBefore = saved?.overall_score ?? null;
@@ -365,7 +370,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
         show(kept, false);
         scoreBefore = kept.overall_score;
       }
-      await rerunEvaluation(callId);
+      await rerunEvaluation(callId, callType);
       const deadline = Date.now() + maxRerunMs;
       while (Date.now() < deadline) {
         await new Promise(resolve => window.setTimeout(resolve, statusPollMs));
@@ -402,6 +407,9 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
     segment.text !== originalSegmentText(segment, corrections)) ?? [];
   const onlyIvr = Boolean(draft?.transcript.segments.length && draft.transcript.segments.every(s => ivr.has(s.segment_id)));
   const liveScore = draft ? (dirty ? overallFrom(draft) : draft.overall_score) : null;
+  const liveCoverage = draft ? (dirty ? coverageOf(draft.agents.flatMap(agent => agent.criteria)) : draft.coverage) : null;
+  const untyped = Boolean(draft && !draft.agents.length && !onlyIvr);
+  const typeSelected = draft?.detected_call_type !== undefined && draft.detected_call_type !== draft.call_type;
   const activeAgent = draft?.agents.find(agent => agent.agent === selectedAgent) ?? draft?.agents[0];
   const published = Boolean(draft?.published);
   const edited = versions.some(version => version.number === draft?.version_number && version.edited);
@@ -430,13 +438,15 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
         <div className="score-desk-meta">
           <h1>Skor kartı</h1>
           <p>
-            {onlyIvr ? 'Telesekreter' : callTypeLabel(draft.call_type)}
+            {onlyIvr ? 'Telesekreter' : callTypeLabel(draft.call_type, true)}
             {productId ? ` · ${productId}` : ''}
             {hotelName ? ` · ${hotelName}` : ''}
           </p>
         </div>
         <div className="score-desk-side">
           <div className="score-desk-flags">
+            {liveCoverage !== null ? <span className="score-flag" title="Puanlanan kriterlerin toplam ağırlıktaki payı">
+              Kapsam %{Math.round(liveCoverage)}</span> : null}
             {draft.review_required ? <span className="score-flag score-flag-warn">Öncelikli inceleme</span> : null}
             {published ? <span className="score-flag score-flag-ok">
               {changed ? `${otherVersion}: ${displayScore(draft.published_score ?? null)}` : 'Yayınlandı'}
@@ -446,7 +456,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
               {edited ? 'Taslak, düzenlendi, onaylanmadı' : 'AI taslağı, onaylanmadı'}</span> : null}
           </div>
           {editable ? <div className="score-desk-actions">
-            {canPublish && <button type="button" className="secondary" disabled={!draft.version || (published && !changed) || dirty || Boolean(busy)}
+            {canPublish && <button type="button" className="secondary" disabled={!draft.version || draft.overall_score === null || (published && !changed) || dirty || Boolean(busy)}
               onClick={() => setConfirmingPublish(true)}>{changed ? 'Değişikliği yayınla' : published ? 'Yayınlandı' : 'Onayla ve yayınla'}</button>}
             <button type="button" className="secondary" disabled={!dirty || Boolean(busy)} onClick={() => {
               if (saved) setDraft(cloneScorecard(saved));
@@ -469,7 +479,9 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
         onBack={() => { if (callId) void changeVersion(() => loadDraftScorecard(callId), false); }} /> : null}
 
       {confirmingPublish ? <Dialog title={changed ? 'Değişikliği yayınla' : 'Skor kartını yayınla'} onClose={() => setConfirmingPublish(false)}
-        actions={<button type="button" className="primary" onClick={() => void publish()}>Yayınla</button>}>
+        actions={<button type="button" className="primary" onClick={() => void publish()}>
+          {draft.review_required ? 'İnceledim, yayınla' : 'Yayınla'}</button>}>
+        {draft.review_required ? <ReviewReasonList reasons={draft.review_reasons} /> : null}
         <p>{changed
           ? `Temsilci ve raporlar ${displayScore(draft.published_score ?? null)} yerine ${displayScore(draft.overall_score)} puanlı bu kartı görecek. Yayınlansın mı?`
           : 'Kaydedilen kart temsilci ve takım raporuna açılacak. Yayınlansın mı?'}</p>
@@ -492,7 +504,11 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
         {previous !== null ? <button type="button" className="secondary compact-button" disabled={Boolean(busy)}
           onClick={() => useAsCurrent(previous)}>Öncekine dön</button> : null}
       </div> : null}
-      {draft.failed_agents.length ? <section className="panel score-desk-panel"><p className="message" role="status">
+      {draft.agents.length && draft.review_reasons?.length ? <section className="panel score-desk-panel" aria-labelledby="review-reasons">
+        <h2 id="review-reasons">İnceleme nedenleri</h2>
+        <ReviewReasonList reasons={draft.review_reasons} />
+      </section> : null}
+      {draft.review_reasons === null && draft.failed_agents.length ? <section className="panel score-desk-panel"><p className="message" role="status">
         AI şu bölümler için sonuç veremedi: {draft.failed_agents.map(key => agentTitles[key] ?? key).join(', ')}.
         {' '}Genel puan bu bölümler olmadan hesaplandı. Çağrıyı yeniden değerlendirebilirsiniz.</p></section> : null}
 
@@ -508,6 +524,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
 
       {view === 'scores' ? <section className="panel score-desk-panel" aria-label="Kriter puanları">
         {onlyIvr && <p>Yalnızca otomatik anons var. Puan hesaplanmadı.</p>}
+        {untyped ? <MissingCallType disabled={locked} onEvaluate={editable ? type => void rerun(type) : undefined} /> : null}
         {draft.customer_errors.length ? <section className="agent-scorecard" aria-labelledby="customer-errors">
           <h2 id="customer-errors">Müşteri kaynaklı durumlar</h2>
           <p className="muted agent-meta">Bunlar müşterinin hatalarıdır; temsilcinin puanını düşürmez.</p>
@@ -519,7 +536,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
           ))}</div>
         </section> : null}
 
-        <div className="agent-tabs" role="tablist" aria-label="Değerlendirme ajanları">
+        {draft.agents.length ? <div className="agent-tabs" role="tablist" aria-label="Değerlendirme ajanları">
           {draft.agents.map(agent => {
             const score = weightedScore(agent.criteria);
             const selected = activeAgent?.agent === agent.agent;
@@ -530,7 +547,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
               <span>{score ?? '—'}</span>
             </button>;
           })}
-        </div>
+        </div> : null}
 
         {activeAgent ? <section className="agent-scorecard" aria-labelledby={`agent-${activeAgent.agent}`}>
           <div className="agent-scorecard-top">
@@ -649,7 +666,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
       {view === 'info' ? <section className="panel score-desk-panel" aria-label="Çağrı bilgisi">
         <h2>Çağrı bilgisi</h2>
         <dl className="score-info-grid">
-          <div><dt>Çağrı türü</dt><dd>{onlyIvr ? 'Telesekreter' : callTypeLabel(draft.call_type)}</dd></div>
+          <div><dt>Çağrı türü</dt><dd>{onlyIvr ? 'Telesekreter' : callTypeLabel(draft.call_type, true)}{typeSelected ? ' (elle seçildi)' : ''}</dd></div>
           <div><dt>Ürün</dt><dd>{productId ?? '—'}</dd></div>
           <div><dt>Otel</dt><dd>{hotelName ?? '—'}</dd></div>
           <div><dt>İnceleme</dt><dd>{draft.review_required ? 'Öncelikli' : 'Normal'}</dd></div>
@@ -660,7 +677,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
           <h3>Müşteri kaynaklı durumlar</h3>
           <ul>{draft.customer_errors.map((item, index) => <li key={index}>{item.description}</li>)}</ul>
         </div> : null}
-        <div className="score-info-block">
+        {draft.agents.length ? <div className="score-info-block">
           <h3>Ajanlar</h3>
           <ul className="score-info-agents">{draft.agents.map(agent => (
             <li key={agent.agent}>
@@ -670,7 +687,7 @@ export function DraftScorecardPage({ callId, backHref, canEdit = false, canPubli
               <span className="muted">{agent.model}</span>
             </li>
           ))}</ul>
-        </div>
+        </div> : null}
       </section> : null}
 
       {view === 'log' ? <section className="panel score-desk-panel" aria-label="Değerlendirme kaydı">

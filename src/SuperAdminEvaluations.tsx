@@ -226,7 +226,7 @@ export function SuperAdminEvaluationDetail({ callId }: { callId: string }) {
     <section className="panel reveal">
       <dl className="ops-facts">
         <div><dt>Şirket</dt><dd>{detail.company_name}</dd></div>
-        <div><dt>Çağrı tipi</dt><dd>{callTypeLabel(detail.call_type) || '—'}</dd></div>
+        <div><dt>Çağrı tipi</dt><dd>{callTypeLabel(detail.call_type, detail.evaluation_phase === 'complete')}</dd></div>
         <div><dt>Temsilci</dt><dd>{detail.representative_name || '—'}</dd></div>
         <div><dt>Çağrı</dt><dd>{detail.call_id}</dd></div>
       </dl>

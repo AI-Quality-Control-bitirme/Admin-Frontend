@@ -296,7 +296,7 @@ it('shows a refused publication as an error, not as a result', async () => {
         : Response.json({ ...fixture, call_id: id, version: 'v1' }));
   render(<DraftScorecardPage callId={id} backHref="#" canEdit canPublish />);
   await userEvent.click(await screen.findByRole('button', { name: 'Onayla ve yayınla' }));
-  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Yayınla' }));
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'İnceledim, yayınla' }));
   const message = await screen.findByText('Skor kartı siz açtıktan sonra değişti. Sayfayı yenileyip tekrar inceleyin.');
   expect(message.closest('[role=alert]')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Onayla ve yayınla' })).toBeEnabled();
