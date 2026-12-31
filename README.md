@@ -1,6 +1,6 @@
 # Admin Service Yönetici Paneli
 
-React, TypeScript ve Vite ile hazırlanmış şirket yönetimi frontend’i. Şirket kaydı ve oturum açma akışları Admin Backend’e bağlanır.
+React, TypeScript ve Vite ile hazırlanmış panel: şirket ve kullanıcı yönetimi, çağrı yükleme, skor kartları, raporlar ve değerlendirme ayarları. Bütün ekranlar Admin Backend’e bağlanır.
 
 ## Çalıştırma
 
@@ -17,24 +17,24 @@ Vite’ın terminalde yazdığı yerel adresi açın. Üretim çıktısı için 
 
 ## Oturumlar ve yönlendirme
 
-`#/register` şirketi ve ilk Company Admin hesabını `POST /companies/register` üzerinden oluşturur, ardından hesabı otomatik olarak oturum açtırır. `#/login`, `POST /auth/login` üzerinden Super Admin, Company Admin, Kalite Analisti ve Temsilci hesaplarını doğrular. Bearer token ve kullanıcı oturumu sekme ömrü boyunca `sessionStorage` içinde tutulur.
+`#/register` şirketi ve ilk Company Admin hesabını `POST /companies/register` üzerinden oluşturur, ardından hesabı otomatik olarak oturum açtırır. `#/login`, `POST /auth/login` üzerinden Super Admin, Company Admin, Kalite Analisti ve Temsilci hesaplarını doğrular. Bearer token sekme ömrü boyunca `sessionStorage` içinde tutulur; kullanıcı bilgisi `GET /auth/session` ile yüklenir.
 
 | Rol | Varsayılan ekran | Erişim |
 | --- | --- | --- |
 | Super Admin | `#/super-admin/companies` | Kayıtlı şirket listesi, arama, şirket detayları ve şirket yöneticisi bilgileri; ortak ajan prompt’ları ve rubric; tüm şirketlerin AIP işlemleri |
-| Company Admin | `#/admin` | Şirket özeti, kullanıcılar, takımlar, Kalite Analisti ve Temsilci hesap yönetimi, şirketin değerlendirme ayarları, çağrı yükleme |
-| Kalite Analisti | `#/hr` | Atandığı takımın yayınlanmış çağrıları ve ortalama puanı, çağrı yükleme |
+| Company Admin | `#/admin` | Şirket özeti, kullanıcılar, takımlar, Kalite Analisti ve Temsilci hesap yönetimi, şirketin değerlendirme ayarları, skor kartları, performans raporu, çağrı yükleme |
+| Kalite Analisti | `#/hr` | Atandığı takımın yayınlanmış çağrıları ve ortalama puanı; şirketin bütün çağrılarının skor kartları (düzenleme ve yayınlama); çağrı yükleme |
 | Temsilci | `#/operator` | Kendi profili, takımı ve yayınlanmış skor kartları |
 
 Oturum açan kullanıcı doğrudan rolüne ait panele yönlendirilir. `src/auth.ts` kayıt, giriş ve oturum saklamayı; `src/companies.ts` Super Admin şirket listesi ve detay API çağrılarını; `src/calls.ts` çağrı yükleme ve durum API çağrılarını yönetir. İstekler `src/api.ts` içindeki `apiFetch` ile yapılır; hata cevabını kullanıcıya gösterilen Türkçe metne yalnızca `src/errors.ts` çevirir. Rol ve şirket yetkileri frontend yönlendirmesine ek olarak Admin Backend tarafından da uygulanır.
 
 ## Çağrı yükleme ve işlem durumu (SCRUM-81)
 
-Company Admin ve Kalite Analisti kullanıcıları menüdeki **Çağrı yükle** (`#/calls/new`) ekranından şirketlerindeki aktif bir temsilciyi seçip MP3 veya WAV kaydı yükler. Tarayıcı dosya uzantısını, medya türünü ve `VITE_MAX_UPLOAD_MB` boyut sınırını kontrol eder. Geçersiz dosyada istek gönderilmez ve hata alanın altında gösterilir. **Çağrı tarihi** kaydın yapıldığı gündür; bugün seçili gelir, bilinmiyorsa boş bırakılır. AI, müşterinin eksik söylediği tarihleri bu güne göre yorumlar.
+Company Admin ve Kalite Analisti kullanıcıları menüdeki **Çağrı yükle** (`#/calls/new`) ekranından şirketlerindeki aktif bir temsilciyi seçer, ürün kodunu yazar (ör. `1001`) ve MP3 veya WAV kaydı yükler. Tarayıcı dosya uzantısını, medya türünü ve `VITE_MAX_UPLOAD_MB` boyut sınırını kontrol eder. Geçersiz dosyada istek gönderilmez ve hata alanın altında gösterilir. **Çağrı tarihi** kaydın yapıldığı gündür; bugün seçili gelir, bilinmiyorsa boş bırakılır. AI, müşterinin eksik söylediği tarihleri bu güne göre yorumlar.
 
 Yükleme `POST /calls` ile Admin Backend'e gider. Backend çağrıyı STT Service'e iletir ve bir `correlation_id` üretir. Başarılı yüklemede çağrı ID'si ve correlation ID ekranda gösterilir; aynı oturumdaki yüklemeler sayfanın altında listelenir.
 
-**Çağrı durumu** ekranı (`#/calls/<çağrı-id>`) `GET /calls/{id}` uç noktasını `VITE_STATUS_POLL_MS` aralığıyla sorgular ve aşamaları gösterir: Yüklendi → Transkript işleniyor → Transkript hazır (ya da Başarısız). Transkript hazır olduğunda `GET /calls/{id}/transcript` ile metin gösterilir. Transkript henüz hazır değilken gelen `409` yanıtı hata olarak değil "işleniyor" durumu olarak gösterilir. Son duruma ulaşıldığında sorgulama durur. Ağ hatalarında sorgulama artan aralıklarla (en fazla 15 sn) sürer; bilinmeyen çağrı veya yetki hatasında durur. Temsilci ve Super Admin hesapları bu ekranlara erişemez.
+**Çağrı durumu** ekranı (`#/calls/<çağrı-id>`) `GET /calls/{id}` uç noktasını `VITE_STATUS_POLL_MS` aralığıyla sorgular ve aşamaları gösterir: Yüklendi → Transkript işleniyor → Transkript hazır → Değerlendiriliyor → İncelemeye hazır (ya da Başarısız). Transkript hazır olduğunda `GET /calls/{id}/transcript` ile metin gösterilir. Transkript henüz hazır değilken gelen `409` yanıtı hata olarak değil "işleniyor" durumu olarak gösterilir. Son duruma ulaşıldığında sorgulama durur. Ağ hatalarında sorgulama artan aralıklarla (en fazla 15 sn) sürer; bilinmeyen çağrı veya yetki hatasında durur. Temsilci ve Super Admin hesapları bu ekranlara erişemez.
 
 ## Konuşmacı rolü düzeltme (SCRUM-82)
 
